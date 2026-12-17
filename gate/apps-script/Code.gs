@@ -6,7 +6,8 @@
  *
  * 시트 2개(setup()이 만들어 줍니다)
  *   설정 : key | value | 메모
- *   기록 : 판정 1건 = 1행
+ *   기록 : 판정 1건 = 1행 (History. 오류도 남김)
+ * Admin 모드: 화면의 Admin 탭에서 ADMIN_CODE로 열면 기록 전체와 현황을 봅니다.
  */
 
 const SHEET_CONFIG = '설정';
@@ -132,6 +133,7 @@ function setup() {
     cfg.appendRow(['key', 'value', '메모']);
     const rows = [
       ['CLASS_CODE', 'change-me', '학습자 입장 코드. 수업 날 슬랙으로 알려 주세요. change-me면 막혀 있음'],
+      ['ADMIN_CODE', 'change-me', 'Admin 모드 코드(강사만). change-me면 Admin이 막혀 있음'],
       ['OPEN_GATES', 'G1,G2,G3', '열어 둘 Gate. 예: 첫날은 G1만'],
       ['MAX_PER_PERSON_PER_DAY', 5, '한 사람이 한 Gate에 하루 몇 번까지'],
       ['PROVIDER', 'gemini', 'gemini(무료 등급) 또는 claude. 수업 중 무료 한도에 걸리면 claude로 바꾸기'],
@@ -187,6 +189,7 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents || '{}');
     const c = config_();
+    if (b.action === 'admin') return json_(admin_(b, c));
     if (String(c.OPEN).toUpperCase() !== 'Y') return json_({ ok: false, error: '지금은 Gate가 닫혀 있습니다.' });
     if (!c.CLASS_CODE || c.CLASS_CODE === 'change-me' || String(b.code || '').trim() !== String(c.CLASS_CODE).trim())
       return json_({ ok: false, error: '입장 코드가 맞지 않습니다.' });
@@ -333,6 +336,29 @@ function callClaude_(gate, text, files, c) {
   try { result = JSON.parse(t); } catch (e) { return { error: '판정 결과 형식이 맞지 않습니다. 다시 눌러 주세요.', usage: data.usage, model: data.model }; }
   return { result: result, usage: data.usage, model: data.model };
 }
+
+/* ---------- Admin ---------- */
+
+function isAdmin_(code, c) {
+  return code && c.ADMIN_CODE && c.ADMIN_CODE !== 'change-me' && String(code).trim() === String(c.ADMIN_CODE).trim();
+}
+
+/** 기록 전체를 돌려줍니다. 현황 집계는 화면이 합니다. */
+function admin_(b, c) {
+  if (!isAdmin_(b.code, c)) return { ok: false, error: 'Admin 코드가 맞지 않습니다.' };
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOG);
+  const n = sh.getLastRow();
+  const rows = n < 2 ? [] : sh.getRange(2, 1, n - 1, LOG_HEADERS.length).getValues().map(r => ({
+    at: r[0] instanceof Date ? r[0].toISOString() : String(r[0]), gate: r[1], team: String(r[2]), name: String(r[3]),
+    verdict: r[4], x: r[5] === '' ? null : Number(r[5]), rows: safeParse_(r[6]), next: String(r[7]),
+    chars: r[8], files: String(r[9]), model: String(r[10]), inTok: r[11], outTok: r[12], error: String(r[13])
+  }));
+  const pub = {};
+  ['OPEN', 'OPEN_GATES', 'PROVIDER', 'GEMINI_MODEL', 'CLAUDE_MODEL', 'EFFORT', 'MAX_PER_PERSON_PER_DAY'].forEach(k => pub[k] = c[k]);
+  return { ok: true, log: rows, config: pub, sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
+}
+
+function safeParse_(s) { try { return JSON.parse(s); } catch (e) { return []; } }
 
 /* ---------- 기록 ---------- */
 

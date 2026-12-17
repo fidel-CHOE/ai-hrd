@@ -48,12 +48,24 @@ td.m{font-size:20px;font-weight:800;text-align:center;width:48px}
 td.m.o{color:var(--ok)}td.m.t{color:var(--mid)}td.m.x{color:var(--bad)}
 td.q{color:var(--sub);font-size:13.5px}
 .closing{border-top:1px solid var(--line);padding-top:10px;color:var(--sub);font-size:14px}
+.tabs{display:flex;gap:6px;margin:18px 0 6px;flex-wrap:wrap}
+.tabs button{font:inherit;font-size:14.5px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:7px 14px;cursor:pointer}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi small{display:block;color:var(--sub);font-size:13px}.kpi b{font-size:24px}
+.cell{font-weight:700}.cell.통과{color:var(--ok)}.cell.보류{color:var(--bad)}.cell.none{color:var(--sub);font-weight:400}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.filters select,.filters input{width:auto}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--tint)}
+.bar{height:10px;background:var(--acc);border-radius:5px}
+.small{font-size:13px;color:var(--sub)}
 footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 @media print{.top,.mock,#form,footer{display:none}}
 </style></head><body>
-<nav class="top"><b>㈜배움결 과정개발팀 · Gate Agent</b><a href="../">고객사 소개</a></nav>
+<nav class="top"><b>㈜배움결 과정개발팀 · Gate Agent</b><a href="#" id="toUser">심사 받기</a><a href="#admin" id="toAdmin">Admin</a><a href="../">고객사 소개</a></nav>
 <div class="mock">교육용 가상 자료입니다. 판정은 참고이고, 최종 판단은 작성자와 팀장이 합니다.</div>
 <main>
+<div id="userView">
 <h1>Gate 심사 받기</h1>
 <p class="sub">산출물을 붙여 넣거나 파일로 올리면 Gate 기준으로 ○ △ ✕ 판정을 돌려 드립니다. 고쳐 주지 않고 어디가 왜 부족한지만 짚습니다.</p>
 
@@ -76,6 +88,14 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </div>
 
 <div id="out"></div>
+</div>
+
+<div id="adminView" hidden>
+<h1>Admin</h1>
+<div class="row"><div><label>Admin 코드</label><input id="acode" type="password" autocomplete="off"></div>
+<div style="align-self:end"><button class="main" id="aload" type="button" style="margin:0">불러오기</button></div></div>
+<div id="aout"></div>
+</div>
 </main>
 <footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · 올린 산출물은 강사가 수업 개선을 위해 봅니다. 개인정보는 넣지 마세요.</footer>
 
@@ -169,6 +189,83 @@ function demo(b){
   const rows = items.map((it,i) => ({item:it, mark:i===1?'✕':(i===3?'△':'○'), quote:i===1?'"신입사원의 조직 적응 의식이 부족하다"':'(연습 모드 예시)', why:i===1?'격차 자리에 의식 부족이 있습니다. 보이는 행동이나 숫자로 쓰였는지 다시 보세요.':'연습 모드라 실제 판정이 아닙니다.'}));
   return {ok:true, title:GATES[b.gate].title+' (연습 모드)', nextLabel:'고칠 순서', closing:'이 판정은 참고입니다. 최종 판단은 작성자와 팀장이 합니다.',
     result:{rows, x_count:1, verdict:'보류', next_steps:['연습 모드입니다.','Apps Script 주소를 넣으면 실제 판정이 나옵니다.','—']}};
+}
+
+
+/* ---------- Admin ---------- */
+const views = () => { const a = location.hash === '#admin'; $('#adminView').hidden = !a; $('#userView').hidden = a; };
+window.addEventListener('hashchange', views); views();
+$('#toUser').onclick = e => { e.preventDefault(); history.pushState('', '', location.pathname); views(); };
+let A = null, atab = 'board';
+$('#acode').value = sessionStorage.getItem('gate-acode') || '';
+$('#aload').onclick = async () => {
+  const code = $('#acode').value.trim();
+  $('#aout').innerHTML = '<div class="msg wait">불러오는 중…</div>';
+  try {
+    const r = API ? await (await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action:'admin', code})})).json() : demoAdmin();
+    if (!r.ok) { $('#aout').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+    sessionStorage.setItem('gate-acode', code); A = r; drawAdmin();
+  } catch (err) { $('#aout').innerHTML = `<div class="msg err">연결에 실패했습니다. (${esc(err)})</div>`; }
+};
+function drawAdmin(){
+  const L = A.log, ok = L.filter(x => !x.error && x.verdict);
+  const people = [...new Set(L.map(x => x.team + '|' + x.name))].sort();
+  const gates = ['G1','G2','G3'];
+  const passed = g => new Set(ok.filter(x => x.gate === g && x.verdict === '통과').map(x => x.team+'|'+x.name)).size;
+  const tried = g => new Set(L.filter(x => x.gate === g).map(x => x.team+'|'+x.name)).size;
+  let h = `<div class="small">마지막 불러오기 ${new Date().toLocaleString('ko-KR')} · 판정 엔진 ${esc(A.config.PROVIDER)} · 열린 Gate ${esc(A.config.OPEN_GATES)}${A.config.OPEN==='Y'?'':' · <b>닫힘</b>'}${A.sheetUrl?` · <a href="${esc(A.sheetUrl)}" target="_blank">시트 열기</a>`:''}</div>
+  <div class="kpis"><div class="kpi"><small>전체 판정</small><b>${ok.length}</b></div><div class="kpi"><small>오류</small><b>${L.length-ok.length}</b></div><div class="kpi"><small>학습자</small><b>${people.length}</b></div>
+  ${gates.map(g => `<div class="kpi"><small>${GATES[g].title} 통과/시도</small><b>${passed(g)}/${tried(g)}</b></div>`).join('')}</div>
+  <div class="tabs">${[['board','현황'],['items','자주 걸린 항목'],['hist','History']].map(([k,t]) => `<button data-t="${k}" class="${atab===k?'on':''}">${t}</button>`).join('')}
+  <button data-csv="1">CSV 내려받기</button><button data-reload="1">새로 고침</button></div><div id="apane"></div>`;
+  $('#aout').innerHTML = h;
+  $('#aout').querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.csv) return csv(); if (b.dataset.reload) return $('#aload').click(); atab = b.dataset.t; drawAdmin(); };
+  const P = $('#apane');
+  if (atab === 'board') {
+    P.innerHTML = `<table><thead><tr><th>팀</th><th>이름</th>${gates.map(g => `<th>${g}</th>`).join('')}<th>마지막 활동</th></tr></thead><tbody>${people.map(pk => {
+      const [team, name] = pk.split('|'), mine = L.filter(x => x.team === team && x.name === name);
+      return `<tr><td>${esc(team)}</td><td><b>${esc(name)}</b></td>${gates.map(g => { const m = mine.filter(x => x.gate === g); const last = m.filter(x => x.verdict).slice(-1)[0];
+        return `<td>${m.length ? `<span class="cell ${esc(last?last.verdict:'')}">${last?esc(last.verdict)+' ✕'+last.x:'오류'}</span> <span class="small">${m.length}회</span>` : '<span class="cell none">—</span>'}</td>`; }).join('')}
+      <td class="small">${new Date(mine.slice(-1)[0].at).toLocaleString('ko-KR')}</td></tr>`; }).join('') || '<tr><td colspan="6">아직 기록이 없습니다.</td></tr>'}</tbody></table>
+      <p class="small">각 칸은 그 Gate의 가장 최근 판정입니다. 이름을 누르면 History에서 그 사람만 봅니다.</p>`;
+    P.querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => { const n = tr.children[1]?.innerText; if (!n) return; atab = 'hist'; drawAdmin(); $('#fq').value = n; drawHist(); });
+  }
+  if (atab === 'items') {
+    P.innerHTML = gates.map(g => { const cnt = {}; ok.filter(x => x.gate === g).forEach(x => (x.rows||[]).forEach(r => { if (r.mark === '✕') cnt[r.item] = (cnt[r.item]||0) + 1; }));
+      const arr = Object.entries(cnt).sort((a,b) => b[1]-a[1]), mx = arr.length ? arr[0][1] : 1;
+      return `<h2>${GATES[g].title}</h2>` + (arr.length ? `<table><thead><tr><th>항목</th><th>✕ 횟수</th><th style="width:50%"></th></tr></thead><tbody>${arr.map(([k,v]) => `<tr><td><b>${k}</b></td><td>${v}</td><td><div class="bar" style="width:${Math.round(v/mx*100)}%"></div></td></tr>`).join('')}</tbody></table>` : '<p class="small">아직 ✕가 없습니다.</p>'); }).join('') +
+      '<p class="small">브리핑·코칭 때 많이 걸린 항목부터 다루세요.</p>';
+  }
+  if (atab === 'hist') {
+    P.innerHTML = `<div class="filters"><select id="fg"><option value="">모든 Gate</option>${gates.map(g => `<option>${g}</option>`).join('')}</select>
+    <select id="ft"><option value="">모든 팀</option>${[...new Set(L.map(x => x.team))].sort().map(t => `<option>${esc(t)}</option>`).join('')}</select>
+    <input id="fq" placeholder="이름 검색"></div><div id="hl"></div>`;
+    ['fg','ft','fq'].forEach(id => $('#'+id).oninput = drawHist); drawHist();
+  }
+}
+function drawHist(){
+  const g = $('#fg').value, t = $('#ft').value, q = $('#fq').value.trim();
+  const L = A.log.map((x,i) => ({...x, i})).filter(x => (!g || x.gate === g) && (!t || x.team === t) && (!q || x.name.includes(q))).reverse();
+  $('#hl').innerHTML = `<table><thead><tr><th>시각</th><th>Gate</th><th>팀</th><th>이름</th><th>판정</th><th>첨부·글자</th></tr></thead><tbody>${L.map(x => `<tr class="click" data-i="${x.i}"><td class="small">${new Date(x.at).toLocaleString('ko-KR')}</td><td>${esc(x.gate)}</td><td>${esc(x.team)}</td><td>${esc(x.name)}</td>
+    <td>${x.error ? `<span class="cell 보류">오류</span> <span class="small">${esc(x.error).slice(0,60)}</span>` : `<span class="cell ${esc(x.verdict)}">${esc(x.verdict)}</span> ✕${x.x}`}</td><td class="small">${esc(x.files)} ${x.chars?x.chars+'자':''}</td></tr>
+    <tr hidden data-d="${x.i}"><td colspan="6">${(x.rows||[]).length ? `<table><tbody>${x.rows.map(r => `<tr><td><b>${esc(r.item)}</b></td><td class="m ${{'○':'o','△':'t','✕':'x'}[r.mark]||''}">${esc(r.mark)}</td><td class="q">${esc(r.quote)}</td><td>${esc(r.why)}</td></tr>`).join('')}</tbody></table><div class="small" style="white-space:pre-line">고칠 순서\n${esc(x.next)}</div>` : ''}<div class="small">${esc(x.model)} · 토큰 ${x.inTok||'-'}/${x.outTok||'-'}</div></td></tr>`).join('') || '<tr><td colspan="6">해당 기록이 없습니다.</td></tr>'}</tbody></table>`;
+  $('#hl').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { const d = $('#hl').querySelector(`tr[data-d="${tr.dataset.i}"]`); d.hidden = !d.hidden; });
+}
+function csv(){
+  const head = ['시각','Gate','팀','이름','판정','✕개수','✕항목','고칠 순서','오류','모델'];
+  const q = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
+  const lines = [head.map(q).join(',')].concat(A.log.map(x => [new Date(x.at).toLocaleString('ko-KR'), x.gate, x.team, x.name, x.verdict, x.x ?? '', (x.rows||[]).filter(r => r.mark==='✕').map(r => r.item).join(' '), x.next, x.error, x.model].map(q).join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv'}));
+  a.download = 'gate_history_' + new Date().toISOString().slice(0,10) + '.csv'; a.click();
+}
+function demoAdmin(){
+  const names = [['1팀','김하늘'],['1팀','이도윤'],['2팀','박서준'],['3팀','최지우'],['4팀','정민재']], log = [];
+  let t = Date.parse('2026-12-21T07:30:00Z');
+  names.forEach(([team,name],k) => ['G1','G1','G2'].slice(0, k%3+1).forEach((g,j) => { const xs = j===0 && k%2===0 ? ['A1','B3'] : (j===0 ? ['B1'] : []);
+    log.push({at:new Date(t += 600000).toISOString(), gate:g, team, name, verdict:xs.length?'보류':'통과', x:xs.length, rows:['A1','A2','B1','B3'].map(it => ({item:it, mark:xs.includes(it)?'✕':'○', quote:'(연습 모드 예시)', why:'연습 모드'})), next:'1. 예시\n2. 예시\n3. 예시', chars:2400, files:'', model:'gemini-4-hydrogen', inTok:5200, outTok:900, error:''}); }));
+  log.push({at:new Date(t += 60000).toISOString(), gate:'G1', team:'3팀', name:'최지우', verdict:'', x:null, rows:[], next:'', chars:300, files:'', model:'gemini-4-hydrogen', error:'무료 사용량이 잠시 찼습니다.'});
+  return {ok:true, log, config:{OPEN:'Y', OPEN_GATES:'G1,G2', PROVIDER:'gemini (연습 모드)'}, sheetUrl:''};
 }
 
 /* ---------- 열린 Gate 불러오기 ---------- */

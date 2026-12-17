@@ -26,6 +26,7 @@ API 키는 Apps Script의 **스크립트 속성**에만 두므로 학습자 화�
 | key | 뜻 |
 | --- | --- |
 | `CLASS_CODE` | 학습자 입장 코드 |
+| `ADMIN_CODE` | Admin 모드 코드(강사만). `change-me`면 Admin이 막혀 있음 |
 | `OPEN_GATES` | 열어 둘 Gate. 예: 12/21엔 `G1`, 12/22엔 `G1,G2` |
 | `MAX_PER_PERSON_PER_DAY` | 한 사람이 한 Gate에 하루 몇 번까지(기본 5) |
 | `PROVIDER` | `gemini`(기본, 무료) 또는 `claude` |
@@ -34,7 +35,16 @@ API 키는 Apps Script의 **스크립트 속성**에만 두므로 학습자 화�
 | `EFFORT` | 기본 `low`. `medium`·`high`는 더 꼼꼼하지만 느려집니다(Gemini는 thinkingLevel, Claude는 effort로 들어감) |
 | `OPEN` | `N`이면 판정을 받지 않음 |
 
-## 기록 시트
+## Admin 모드
+
+화면 오른쪽 위 **Admin**(`/gate/#admin`)에서 `ADMIN_CODE`를 넣으면 볼 수 있습니다.
+
+- **현황**: 학습자 × G①~③ 표(가장 최근 판정, 시도 횟수), Gate별 통과/시도 인원
+- **자주 걸린 항목**: Gate별 ✕ 횟수 순위(브리핑·코칭 주제)
+- **History**: 판정 한 건씩 시간순, Gate·팀·이름으로 거르기, 누르면 판정표 펼침
+- **CSV 내려받기**: 엑셀에서 바로 열림
+
+## 기록 시트(History)
 
 판정 1건이 한 줄로 남습니다(Gate, 팀, 이름, 통과/보류, ✕ 개수, 판정표, 고칠 순서, 토큰 수, 오류).
 샘플 확인, 자주 걸린 항목 집계, 브리핑 자료로 그대로 씁니다. 학습자가 올린 원문은 남기지 않습니다(글자 수와 파일 이름만).
