@@ -1,19 +1,20 @@
 # 배움결 P4 Gate Agent — 설정 방법
 
-화면은 `gate/index.html`(이 사이트의 `/gate/`)이고, 판정은 Google Sheets에 붙인 Apps Script 웹 앱이 Claude API를 불러서 합니다.
+화면은 `gate/index.html`(이 사이트의 `/gate/`)이고, 판정은 Google Sheets에 붙인 Apps Script 웹 앱이 **Gemini API(기본, 무료 등급)** 또는 Claude API를 불러서 합니다. 설정 시트의 `PROVIDER` 한 칸으로 바꿉니다.
 API 키는 Apps Script의 **스크립트 속성**에만 두므로 학습자 화면·시트·저장소 어디에도 나오지 않습니다.
 학습자는 Claude 계정이 필요 없습니다.
 
 ## 처음 한 번 (약 15분)
 
-1. Claude Console(platform.claude.com)에서 API 키를 만듭니다. 결제 수단과 **월 사용 한도**도 걸어 두세요.
+1. Google AI Studio(aistudio.google.com) → **Get API key**로 Gemini 키를 만듭니다. 결제 등록 없이 무료 등급으로 씁니다.
+   (예비용) Claude Console(platform.claude.com)에서 Claude 키도 만들어 두면 무료 한도에 걸렸을 때 바로 바꿀 수 있습니다. 이때는 월 사용 한도를 걸어 두세요.
 2. Google Drive에서 새 스프레드시트를 만듭니다. 이름 예: `P4 Gate Agent 기록`. (모의 신고 시트와 따로 둡니다.)
 3. **확장 프로그램 → Apps Script**를 열고, `Code.gs` 내용을 모두 지운 뒤 이 폴더의 `Code.gs`를 붙여 넣고 저장합니다.
 4. 왼쪽 **⚙ 프로젝트 설정 → 스크립트 속성 → 속성 추가**
-   - 속성: `ANTHROPIC_API_KEY`
-   - 값: 1에서 만든 키
+   - 속성 `GEMINI_API_KEY`, 값: Gemini 키
+   - (예비용) 속성 `ANTHROPIC_API_KEY`, 값: Claude 키
 5. 함수 목록에서 `setup`을 고르고 **실행**합니다(처음엔 권한 승인). `설정`, `기록` 시트가 생깁니다.
-6. 함수 목록에서 `testApiKey`를 실행해 실행 로그에 판정 JSON이 찍히는지 봅니다.
+6. 함수 목록에서 `testApiKey`를 실행해 실행 로그에 판정 JSON이 찍히는지 봅니다. Claude도 시험하려면 `PROVIDER`를 `claude`로 바꿔 한 번 더 실행합니다.
 7. `설정` 시트에서 `CLASS_CODE`를 바꿉니다(수업 날 슬랙에 올릴 입장 코드). `change-me`면 막혀 있습니다.
 8. **배포 → 새 배포 → 유형: 웹 앱**, 실행 사용자 **나**, 액세스 권한 **모든 사용자** → 배포.
 9. 나온 웹 앱 URL(`https://script.google.com/macros/s/…/exec`)을 `gate/index.html`의 `const API = '';` 따옴표 안에 넣고 올립니다.
@@ -27,8 +28,10 @@ API 키는 Apps Script의 **스크립트 속성**에만 두므로 학습자 화�
 | `CLASS_CODE` | 학습자 입장 코드 |
 | `OPEN_GATES` | 열어 둘 Gate. 예: 12/21엔 `G1`, 12/22엔 `G1,G2` |
 | `MAX_PER_PERSON_PER_DAY` | 한 사람이 한 Gate에 하루 몇 번까지(기본 5) |
-| `MODEL` | 기본 `claude-opus-5-5` |
-| `EFFORT` | 기본 `low`. `medium`은 더 꼼꼼하지만 느려집니다 |
+| `PROVIDER` | `gemini`(기본, 무료) 또는 `claude` |
+| `GEMINI_MODEL` | 기본 `gemini-4-hydrogen` |
+| `CLAUDE_MODEL` | 기본 `claude-opus-5-5` |
+| `EFFORT` | 기본 `low`. `medium`·`high`는 더 꼼꼼하지만 느려집니다(Gemini는 thinkingLevel, Claude는 effort로 들어감) |
 | `OPEN` | `N`이면 판정을 받지 않음 |
 
 ## 기록 시트
@@ -44,5 +47,7 @@ API 키는 Apps Script의 **스크립트 속성**에만 두므로 학습자 화�
 
 - Gate 지침은 `Code.gs`의 `GATES`에 있습니다(P4_GateAgent_G1~G3_지침 v0.2). 지침을 고치면 여기도 같이 고칩니다.
 - ✕ 개수와 통과/보류는 판정표를 보고 코드가 다시 셉니다.
-- 판정 1건 비용은 대략 입력 1~3만 토큰, 출력 2~4천 토큰 수준입니다(Opus 5.5 기준 약 100~250원). 16명 × 3 Gate × 2~3회면 수만 원 안쪽입니다.
+- **Gemini 무료 등급**: 구글이 모델별 한도를 공개하지 않습니다. 프로젝트 단위로 분당·하루 횟수가 걸리고, 지금 값은 AI Studio의 Rate limit 화면에서 봅니다. 16명이 한꺼번에 누르면 "무료 사용량이 잠시 찼습니다"가 뜰 수 있습니다. 그때 `PROVIDER`를 `claude`로 바꾸면 바로 넘어갑니다(재배포 불필요).
+- 무료 등급은 보낸 내용이 구글 제품 개선에 쓰일 수 있습니다. 산출물은 가상 회사 자료이고, 이름·팀은 모델에 보내지 않습니다.
+- Claude 비용은 판정 1건에 대략 150~250원(Opus 5.5 기준)입니다. 16명 × 3 Gate × 2~3회면 2만~4만 원 정도입니다.
 - Apps Script의 외부 요청은 오래 걸리면 끊길 수 있습니다. 판정이 자주 끊기면 `EFFORT`를 `low`로 두고 산출물을 나눠 올리게 합니다.

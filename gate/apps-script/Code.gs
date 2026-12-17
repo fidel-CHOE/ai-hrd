@@ -1,7 +1,8 @@
 /**
  * 배움결 P4 Gate Agent — Apps Script 백엔드
- * 학습자 산출물을 Claude API로 판정하고, 결과를 시트에 남깁니다.
- * API 키는 스크립트 속성 ANTHROPIC_API_KEY에만 둡니다(화면·시트·저장소에 넣지 않음).
+ * 학습자 산출물을 Gemini API(기본, 무료 등급) 또는 Claude API로 판정하고, 결과를 시트에 남깁니다.
+ * 어느 쪽을 쓸지는 설정 시트의 PROVIDER로 고릅니다.
+ * API 키는 스크립트 속성 GEMINI_API_KEY / ANTHROPIC_API_KEY에만 둡니다(화면·시트·저장소에 넣지 않음).
  *
  * 시트 2개(setup()이 만들어 줍니다)
  *   설정 : key | value | 메모
@@ -14,6 +15,7 @@ const LOG_HEADERS = ['시각', 'Gate', '팀', '이름', '판정', '✕ 개수', 
   '입력 글자 수', '첨부', '모델', '입력 토큰', '출력 토큰', '오류'];
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const API_VERSION = '2026-10-21';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
@@ -132,8 +134,10 @@ function setup() {
       ['CLASS_CODE', 'change-me', '학습자 입장 코드. 수업 날 슬랙으로 알려 주세요. change-me면 막혀 있음'],
       ['OPEN_GATES', 'G1,G2,G3', '열어 둘 Gate. 예: 첫날은 G1만'],
       ['MAX_PER_PERSON_PER_DAY', 5, '한 사람이 한 Gate에 하루 몇 번까지'],
-      ['MODEL', 'claude-opus-5-5', 'Claude 모델'],
-      ['EFFORT', 'low', 'low / medium / high. 높을수록 꼼꼼하지만 느려지고 비용이 늘어남'],
+      ['PROVIDER', 'gemini', 'gemini(무료 등급) 또는 claude. 수업 중 무료 한도에 걸리면 claude로 바꾸기'],
+      ['GEMINI_MODEL', 'gemini-4-hydrogen', 'Gemini 모델'],
+      ['CLAUDE_MODEL', 'claude-opus-5-5', 'Claude 모델'],
+      ['EFFORT', 'low', 'low / medium / high. 높을수록 꼼꼼하지만 느려지고(Claude는) 비용이 늘어남'],
       ['OPEN', 'Y', 'N이면 판정을 받지 않음']
     ];
     cfg.getRange(2, 1, rows.length, 3).setValues(rows);
@@ -146,10 +150,10 @@ function setup() {
   }
 }
 
-/** API 키가 제대로 들어갔는지 한 번 시험합니다(편집기에서 실행). */
+/** 설정 시트의 PROVIDER로 API 키가 제대로 들어갔는지 한 번 시험합니다(편집기에서 실행). */
 function testApiKey() {
-  const r = callClaude_('G1', '시험입니다. 분석 결과서가 아직 없습니다.', [], config_());
-  Logger.log(JSON.stringify(r.result || r.error).slice(0, 500));
+  const r = judge_('G1', '시험입니다. 분석 결과서가 아직 없습니다.', [], config_());
+  Logger.log((r.model || '') + ' ' + JSON.stringify(r.result || [r.error, r.raw]).slice(0, 800));
 }
 
 /* ---------- 입출력 ---------- */
@@ -202,7 +206,7 @@ function doPost(e) {
     const max = Number(c.MAX_PER_PERSON_PER_DAY || 5);
     if (used >= max) return json_({ ok: false, error: `오늘 ${gate} 판정은 ${max}번까지입니다. 팀장(강사)과 먼저 이야기해 보세요.` });
 
-    const r = callClaude_(gate, text, files, c);
+    const r = judge_(gate, text, files, c);
     log_(gate, team, name, text, files, c, r);
     if (r.error) return json_({ ok: false, error: r.error });
     return json_({ ok: true, gate: gate, title: GATES[gate].name, nextLabel: GATES[gate].nextLabel,
@@ -212,12 +216,83 @@ function doPost(e) {
   }
 }
 
-/* ---------- Claude 호출 ---------- */
+/* ---------- 판정 호출 ---------- */
 
+function judge_(gate, text, files, c) {
+  const r = String(c.PROVIDER || 'gemini').toLowerCase() === 'claude' ? callClaude_(gate, text, files, c) : callGemini_(gate, text, files, c);
+  if (r.result) {
+    // ✕ 개수와 통과/보류는 판정표에서 다시 셉니다(모델 숫자에 기대지 않음).
+    r.result.rows = r.result.rows || [];
+    r.result.next_steps = r.result.next_steps || [];
+    r.result.x_count = r.result.rows.filter(x => x.mark === '✕').length;
+    r.result.verdict = r.result.x_count === 0 ? '통과' : '보류';
+  }
+  return r;
+}
+
+function userPrompt_(text) {
+  return (text.trim() ? `<submission>\n${text}\n</submission>\n\n` : '') + '위 산출물을 지침의 판정 기준대로 판정하세요.';
+}
+
+function systemPrompt_(gate) {
+  return GATES[gate].system + '\n\n[공통 규칙]\n' + COMMON_RULES;
+}
+
+/* Gemini (generateContent REST) */
+function callGemini_(gate, text, files, c) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!key) return { error: 'API 키가 아직 설정되지 않았습니다(강사에게 알려 주세요).' };
+  const model = String(c.GEMINI_MODEL || 'gemini-4-hydrogen');
+  const parts = [];
+  files.forEach(f => {
+    if (f.kind === 'pdf') parts.push({ inlineData: { mimeType: 'application/pdf', data: f.data } });
+    else if (f.kind === 'image') parts.push({ inlineData: { mimeType: f.mime, data: f.data } });
+    else if (f.kind === 'text') parts.push({ text: `<file name="${f.name}">\n${String(f.data).slice(0, 200000)}\n</file>` });
+  });
+  parts.push({ text: userPrompt_(text) });
+  const schema = outputSchema_(gate);
+  const base = {
+    systemInstruction: { parts: [{ text: systemPrompt_(gate) }] },
+    contents: [{ role: 'user', parts: parts }]
+  };
+  const thinking = { thinkingLevel: String(c.EFFORT || 'low') };
+  // 문서의 REST 표기(responseFormat)로 먼저 보내고, 거부되면 SDK 표기(responseMimeType+responseJsonSchema)로 한 번 더.
+  const shapes = [
+    { thinkingConfig: thinking, responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: schema } } },
+    { thinkingConfig: thinking, responseMimeType: 'application/json', responseJsonSchema: schema }
+  ];
+  let res, code, data;
+  for (let i = 0; i < shapes.length; i++) {
+    res = UrlFetchApp.fetch(GEMINI_URL + encodeURIComponent(model) + ':generateContent', {
+      method: 'post', contentType: 'application/json',
+      headers: { 'x-goog-api-key': key },
+      payload: JSON.stringify(Object.assign({ generationConfig: shapes[i] }, base)),
+      muteHttpExceptions: true
+    });
+    code = res.getResponseCode();
+    try { data = JSON.parse(res.getContentText()); } catch (e) { return { error: `Gemini 응답을 읽지 못했습니다(HTTP ${code}).`, model: model }; }
+    if (code !== 400) break;
+  }
+  const usage = data.usageMetadata ? { input_tokens: data.usageMetadata.promptTokenCount, output_tokens: (data.usageMetadata.candidatesTokenCount || 0) + (data.usageMetadata.thoughtsTokenCount || 0) } : null;
+  if (code !== 200) {
+    const msg = (data.error && data.error.message) || '';
+    if (code === 429) return { error: '무료 사용량이 잠시 찼습니다. 1분 뒤 다시 눌러 주세요. 계속되면 강사에게 알려 주세요.', raw: msg, model: model };
+    if (code === 503) return { error: '지금 요청이 몰렸습니다. 1분 뒤 다시 눌러 주세요.', raw: msg, model: model };
+    return { error: `판정 서버 오류(HTTP ${code}). 강사에게 알려 주세요.`, raw: msg, model: model };
+  }
+  const cand = (data.candidates || [])[0];
+  if (!cand || !cand.content) return { error: '이 내용은 판정하지 못했습니다. 강사에게 알려 주세요.', raw: JSON.stringify(data.promptFeedback || {}), usage: usage, model: model };
+  if (cand.finishReason === 'MAX_TOKENS') return { error: '판정이 너무 길어져 끊겼습니다. 산출물을 나눠서 올려 주세요.', usage: usage, model: model };
+  const t = (cand.content.parts || []).filter(p => !p.thought && p.text).map(p => p.text).join('');
+  let result;
+  try { result = JSON.parse(t); } catch (e) { return { error: '판정 결과 형식이 맞지 않습니다. 다시 눌러 주세요.', raw: String(cand.finishReason || ''), usage: usage, model: model }; }
+  return { result: result, usage: usage, model: model };
+}
+
+/* Claude (Messages REST) */
 function callClaude_(gate, text, files, c) {
   const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
   if (!key) return { error: 'API 키가 아직 설정되지 않았습니다(강사에게 알려 주세요).' };
-  const g = GATES[gate];
 
   const content = [];
   files.forEach(f => {
@@ -225,13 +300,12 @@ function callClaude_(gate, text, files, c) {
     else if (f.kind === 'image') content.push({ type: 'image', source: { type: 'base64', media_type: f.mime, data: f.data } });
     else if (f.kind === 'text') content.push({ type: 'text', text: `<file name="${f.name}">\n${String(f.data).slice(0, 200000)}\n</file>` });
   });
-  content.push({ type: 'text', text: (text.trim() ? `<submission>\n${text}\n</submission>\n\n` : '') +
-    '위 산출물을 지침의 판정 기준대로 판정하세요.' });
+  content.push({ type: 'text', text: userPrompt_(text) });
 
   const body = {
-    model: c.MODEL || 'claude-opus-5-5',
+    model: c.CLAUDE_MODEL || 'claude-opus-5-5',
     max_tokens: 16000,
-    system: g.system + '\n\n[공통 규칙]\n' + COMMON_RULES,
+    system: systemPrompt_(gate),
     messages: [{ role: 'user', content: content }],
     output_config: { effort: String(c.EFFORT || 'low'), format: { type: 'json_schema', schema: outputSchema_(gate) } },
     fallbacks: 'default'
@@ -257,9 +331,6 @@ function callClaude_(gate, text, files, c) {
   const t = (data.content || []).filter(x => x.type === 'text').map(x => x.text).join('');
   let result;
   try { result = JSON.parse(t); } catch (e) { return { error: '판정 결과 형식이 맞지 않습니다. 다시 눌러 주세요.', usage: data.usage, model: data.model }; }
-  // ✕ 개수와 통과/보류는 판정표에서 다시 셉니다(모델 숫자에 기대지 않음).
-  result.x_count = (result.rows || []).filter(r => r.mark === '✕').length;
-  result.verdict = result.x_count === 0 ? '통과' : '보류';
   return { result: result, usage: data.usage, model: data.model };
 }
 
@@ -280,7 +351,7 @@ function log_(gate, team, name, text, files, c, r) {
   const res = r.result || {};
   sh.appendRow([new Date(), gate, team, name, res.verdict || '', res.x_count === undefined ? '' : res.x_count,
     res.rows ? JSON.stringify(res.rows) : '', (res.next_steps || []).join('\n'),
-    text.length, files.map(f => f.name).join(', '), r.model || c.MODEL || '',
+    text.length, files.map(f => f.name).join(', '), r.model || '',
     r.usage ? r.usage.input_tokens : '', r.usage ? r.usage.output_tokens : '',
     r.error ? (r.error + (r.raw ? ' / ' + r.raw : '')) : '']);
 }
