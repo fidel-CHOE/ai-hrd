@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>배움결 모의 훈련신고 센터</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f6fa,#12152a);--paper:light-dark(#fff,#1b1f38);--ink:light-dark(#1f2233,#e8e9f2);--sub:light-dark(#5a5f73,#a9adc4);--line:light-dark(#e3e6ee,#2c3152);--navy:#1E2761;--acc:#F96167;--tint:light-dark(#eef1fb,#232a4d);--warm:light-dark(#fff7e8,#2e2a1e);--ok:light-dark(#1d7a4a,#5fd39a);--bad:light-dark(#b42318,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Pretendard,"맑은 고딕","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+.top{background:var(--navy);color:#fff;padding:12px max(4vw,16px);display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;position:sticky;top:0;z-index:5}
+.top b{margin-right:auto;font-size:15px}
+.top a{color:#fff;text-decoration:none;opacity:.75;font-size:14.5px;padding:8px 2px;cursor:pointer}
+.top a.on{opacity:1;border-bottom:2px solid var(--acc)}
+.mock{background:var(--acc);color:#fff;text-align:center;font-size:13.5px;font-weight:600;padding:5px 12px}
+main{max-width:860px;margin:0 auto;padding:18px max(4vw,16px) 70px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.2;margin:18px 0 6px}
+h2{font-size:21px;margin:30px 0 10px}
+p{margin:0 0 12px}
+.sub{color:var(--sub)}
+section{display:none}section.on{display:block}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:14px 0}
+.box.warm{background:var(--warm);border-color:transparent}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.flow span{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:14.5px}
+.flow i{font-style:normal;color:var(--sub)}
+label{display:block;font-weight:600;font-size:14.5px;margin:14px 0 4px}
+label small{font-weight:400;color:var(--sub)}
+input,select,textarea{width:100%;font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+textarea{min-height:92px;resize:vertical}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 14px}
+.checks label{display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0}
+.checks input{width:auto}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 18px;background:var(--navy);color:#fff;cursor:pointer}
+button.ghost{background:var(--tint);color:var(--ink)}
+button.acc{background:var(--acc)}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:10px 0 4px}
+.types button{background:var(--paper);color:var(--ink);border:1px solid var(--line);text-align:left;padding:12px 14px}
+.types button.on{border:2px solid var(--acc)}
+.types button small{display:block;font-weight:400;color:var(--sub);font-size:13px}
+.msg{border-radius:10px;padding:12px 16px;margin:14px 0;white-space:pre-line;font-size:15px}
+.msg.ok{background:light-dark(#e8f6ee,#17352a)}.msg.err{background:light-dark(#fdecea,#3a1d1d)}
+table{width:100%;border-collapse:collapse;background:var(--paper);font-size:14.5px;border-radius:10px;overflow:hidden;margin:10px 0}
+th{background:var(--navy);color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+.st{font-weight:700;white-space:nowrap}.st.승인{color:var(--ok)}.st.반려,.st.보완{color:var(--bad)}
+.notes{white-space:pre-line;font-size:13.5px;color:var(--sub)}
+details{margin-top:6px}summary{cursor:pointer;color:var(--sub);font-size:13.5px}
+pre{white-space:pre-wrap;font-size:13px;background:var(--tint);border-radius:8px;padding:8px 10px;margin:6px 0}
+footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
+</style></head><body>
+<nav class="top"><b>배움결 모의 훈련신고 센터</b>
+<a data-tab="guide">안내</a><a data-tab="new">신고하기</a><a data-tab="mine">우리 팀 현황</a><a data-tab="review">강사 심사</a></nav>
+<div class="mock">교육용 모의 신고입니다. 실제 기관에 제출되지 않습니다.</div>
+<main>
+
+<section id="t-guide">
+<h1>훈련 신고를 직접 해 봅니다</h1>
+<p class="sub">고객사 HRD 담당자로서, 1/19 파일럿 과정을 사업주훈련으로 운영한다고 가정하고 신고합니다.</p>
+<div class="flow"><span>① 인정신청</span><i>→ 승인</i><span>② 실시신고</span><i>→ 승인</i><span>③ 변경신고 <small>(필요할 때)</small></span><i>→</i><span>④ 완료신고</span></div>
+<div class="box">
+<b>이렇게 진행해요</b>
+<ol>
+<li>팀코드를 받아 신고서를 제출합니다. 앞 신고가 <b>승인</b>돼야 다음 신고를 낼 수 있어요.</li>
+<li>제출하면 시스템이 기한, 앞 신고 승인 여부, 수료 기준, 증빙을 자동 점검합니다.</li>
+<li>강사가 승인·반려·보완 요청을 합니다. 반려 사유를 읽고 고쳐서 다시 냅니다.</li>
+<li>기한과 기준은 강사가 정한 연습용 값입니다. <b>현행 규정에서 직접 찾은 근거</b>를 신고서의 '근거 메모' 칸에 적으세요.</li>
+</ol></div>
+<div class="box warm" id="cfgBox">연습 기준값을 불러오는 중…</div>
+</section>
+
+<section id="t-new">
+<h1>신고하기</h1>
+<label>팀코드</label><input id="code" autocomplete="off" placeholder="강사에게 받은 팀코드">
+<label>신고 종류</label>
+<div class="types" id="types"></div>
+<form id="form"></form>
+<div id="result"></div>
+</section>
+
+<section id="t-mine">
+<h1>우리 팀 현황</h1>
+<div class="row"><div><label>팀코드</label><input id="code2" autocomplete="off"></div>
+<div style="align-self:end"><button id="loadMine" type="button">불러오기</button></div></div>
+<div id="mineList"></div>
+</section>
+
+<section id="t-review">
+<h1>강사 심사</h1>
+<div class="row"><div><label>강사 코드</label><input id="icode" type="password" autocomplete="off"></div>
+<div style="align-self:end"><button id="loadReview" type="button">불러오기</button></div></div>
+<div id="reviewList"></div>
+</section>
+</main>
+<footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · <a href="../">고객사 소개로</a></footer>
+
+<script>
+/* Apps Script 웹 앱 주소. 비워 두면 이 브라우저 안에서만 도는 연습 모드로 동작합니다. */
+const API = '';
+
+const TYPES = {
+  RECOG: {name:'훈련과정 인정신청', hint:'과정이 지원 대상인지 미리 인정받기'},
+  START: {name:'훈련 실시신고', hint:'인정된 과정을 언제, 누구에게 실시하는지'},
+  CHANGE:{name:'변경신고', hint:'일정·장소·강사·훈련생이 바뀔 때'},
+  DONE:  {name:'완료신고', hint:'수료자 보고와 비용 신청'}
+};
+const F = {
+  RECOG: [
+    ['courseName','과정명','text',1],['trainingMethod','훈련 방법','select:집체훈련|원격훈련|혼합훈련',1],
+    ['provider','훈련기관(위탁사)','text',1],['startDate','훈련 개시 예정일','date',1],
+    ['totalHours','총 훈련시간(시간)','number',1],['days','훈련 일수','number',1],
+    ['capacity','정원(명)','number',1],['feePerPerson','1인당 훈련비(원)','number',1],
+    ['objective','교육 목표','textarea',1],['timetable','시간표 <small>(모듈·차시별 시간)</small>','textarea',1],
+    ['instructors','강사 <small>(이름·경력 한 줄씩)</small>','textarea',1],['evaluation','평가 방법','textarea',0],
+    ['completionRule','수료 기준','text',1],['basis','근거 메모 <small>(찾은 규정 조항·페이지)</small>','textarea',1]],
+  START: [
+    ['refId','승인받은 인정신청 번호','text',1],['startDate','훈련 개시일','date',1],['endDate','훈련 종료일','date',1],
+    ['place','훈련 장소','text',1],['trainees','훈련생 명단 <small>(한 줄에 한 명: 이름, 고용보험 가입 Y/N, 직무)</small>','textarea',1],
+    ['timetable','실시 시간표','textarea',1],['basis','근거 메모','textarea',1]],
+  CHANGE: [
+    ['refId','원 신고번호 <small>(인정신청 또는 실시신고)</small>','text',1],
+    ['changeItem','변경 항목','select:훈련 일정|훈련 장소|강사|훈련생|시간표|기타',1],
+    ['before','변경 전','textarea',1],['after','변경 후','textarea',1],['reason','변경 사유','textarea',1],
+    ['effectiveDate','변경 적용일','date',1],['basis','근거 메모','textarea',1]],
+  DONE: [
+    ['refId','승인받은 실시신고 번호','text',1],['endDate','훈련 종료일','date',1],
+    ['attendance','훈련생별 출석 <small>(한 줄에 한 명: 이름, 출석시간, 총 훈련시간)</small>','textarea',1],
+    ['claimCount','비용 신청 인원(명)','number',1],['actualCost','실제 훈련비 합계(원)','number',1],
+    ['claimAmount','신청 금액(원)','number',1],
+    ['evidence','첨부한 증빙','checks:출석부|수료자 명단|훈련비 증빙(세금계산서 등)|훈련 결과 보고',0],
+    ['basis','근거 메모 <small>(수료 기준·신청 기한 근거)</small>','textarea',1]]
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- 탭 ---------- */
+function show(){
+  let t = (location.hash||'#guide').slice(1); if(!['guide','new','mine','review'].includes(t)) t='guide';
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on', s.id==='t-'+t));
+  document.querySelectorAll('.top a').forEach(a=>a.classList.toggle('on', a.dataset.tab===t));
+}
+document.querySelectorAll('.top a').forEach(a=>a.onclick=()=>{location.hash=a.dataset.tab});
+addEventListener('hashchange', show); show();
+
+/* ---------- 연습 모드(브라우저 저장) — Apps Script의 Code.gs와 같은 규칙 ---------- */
+const Mock = (()=>{
+  const K='baeumgyeol-filing-mock';
+  const cfg={RECOG_DAYS_BEFORE:14,START_DAYS_BEFORE:3,CHANGE_DAYS_BEFORE:1,DONE_DAYS_AFTER:30,ATTENDANCE_MIN:0.8,OPEN:'Y'};
+  const teams={'team1-code':'1팀','team2-code':'2팀','team3-code':'3팀','team4-code':'4팀'};
+  const IC='demo-instructor';
+  const load=()=>JSON.parse(localStorage.getItem(K)||'[]'), save=a=>localStorage.setItem(K,JSON.stringify(a));
+  const day=s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(+m[1],m[2]-1,+m[3]):null};
+  const today=()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())};
+  const diff=(a,b)=>Math.round((a-b)/864e5);
+  const att=t=>String(t||'').split('\n').map(l=>l.split(/[,\t]/).map(x=>x.trim())).filter(a=>a[0]).map(a=>({name:a[0],rate:+a[2]>0?+a[1]/+a[2]:0}));
+  function check(type,d,c,rel){
+    const n=[],t=today();
+    if(type==='RECOG'||type==='START'){const s=day(d.startDate),need=+(type==='RECOG'?c.RECOG_DAYS_BEFORE:c.START_DAYS_BEFORE);
+      if(!s)n.push('✗ 훈련 개시일이 없습니다.');else{const l=diff(s,t);n.push(l<need?`✗ 기한 초과: 개시일 ${need}일 전까지 제출해야 하는데 ${l}일 전에 제출했습니다.`:`✓ 기한 안: 개시일 ${l}일 전 제출(기준 ${need}일 전).`)}
+      if(type==='START'){if(!rel)n.push('✗ 승인된 인정신청 번호가 없습니다. 인정 전 실시는 지원 대상이 아닐 수 있습니다.');
+        const k=(d.trainees||'').split('\n').filter(x=>x.trim()).length;n.push((k>0?'✓':'✗')+` 훈련생 ${k}명 등록.`)}}
+    if(type==='CHANGE'){const e=day(d.effectiveDate),need=+c.CHANGE_DAYS_BEFORE;if(!rel)n.push('✗ 변경할 원 신고번호가 없습니다.');
+      if(!e)n.push('✗ 변경 적용일이 없습니다.');else{const l=diff(e,t);n.push((l>=need?'✓ 기한 안':'✗ 기한 초과')+`: 변경 적용일 ${l}일 전 제출(기준 ${need}일 전).`)}}
+    if(type==='DONE'){const e=day(d.endDate),need=+c.DONE_DAYS_AFTER;if(!rel)n.push('✗ 승인된 실시신고 번호가 없습니다.');
+      if(!e)n.push('✗ 훈련 종료일이 없습니다.');else{const a=diff(t,e);n.push(a<0?`✗ 훈련이 아직 끝나지 않았습니다(종료일 ${d.endDate}).`:(a<=need?'✓ 기한 안':'✗ 기한 초과')+`: 종료 ${a}일 후 제출(기준 ${need}일 이내).`)}
+      const min=+c.ATTENDANCE_MIN,r=att(d.attendance),p=r.filter(x=>x.rate>=min).length;
+      n.push(`수료 판정(출석률 ${Math.round(min*100)}% 이상): ${p}명 수료 / ${r.length-p}명 미수료.`);
+      if(+d.claimCount&&+d.claimCount!==p)n.push(`✗ 비용 신청 인원(${d.claimCount}명)이 수료 인원(${p}명)과 다릅니다.`);
+      const ev=d.evidence||[];['출석부','수료자 명단','훈련비 증빙(세금계산서 등)'].forEach(x=>{if(!ev.includes(x))n.push('✗ 증빙 빠짐: '+x)})}
+    return n;
+  }
+  return {
+    get(p){
+      if(p.action==='config')return{ok:true,config:cfg};
+      if(p.action==='list'){const tm=teams[p.code];if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};return{ok:true,team:tm,filings:load().filter(f=>f.team===tm).reverse()}}
+      if(p.action==='review-list'){if(p.code!==IC)return{ok:false,error:'강사 코드가 맞지 않습니다. (연습 모드: demo-instructor)'};return{ok:true,filings:load().reverse()}}
+    },
+    post(b){
+      const all=load();
+      if(b.action==='submit'){const tm=teams[b.code];if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};
+        const d=b.data||{},need={START:['RECOG'],CHANGE:['RECOG','START'],DONE:['START']}[b.type];
+        let rel=null;if(need){const pv=all.find(f=>f.team===tm&&f.id===String(d.refId||'').trim());if(pv&&need.includes(pv.typeKey)&&pv.status==='승인')rel=pv}
+        const notes=check(b.type,d,cfg,rel),n=new Date(),id=`${b.type}-${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(all.length+1).padStart(3,'0')}`;
+        all.push({id,submittedAt:n.toISOString(),team:tm,typeKey:b.type,type:TYPES[b.type].name,courseName:d.courseName||(rel&&rel.courseName)||'',baseDate:d.startDate||d.effectiveDate||d.endDate||'',data:d,notes:notes.join('\n'),status:'제출',comment:'',reviewedAt:'',refId:rel?rel.id:(d.refId||'')});
+        save(all);return{ok:true,id,notes}}
+      if(b.action==='review'){if(b.code!==IC)return{ok:false,error:'강사 코드가 맞지 않습니다.'};const f=all.find(x=>x.id===b.id);if(!f)return{ok:false,error:'신고번호를 찾지 못했습니다.'};
+        f.status=b.decision;f.comment=b.comment||'';f.reviewedAt=new Date().toISOString();save(all);return{ok:true}}
+    }
+  };
+})();
+
+async function apiGet(p){
+  if(!API) return Mock.get(p);
+  const r = await fetch(API+'?'+new URLSearchParams(p)); return r.json();
+}
+async function apiPost(b){
+  if(!API) return Mock.post(b);
+  const r = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}); return r.json();
+}
+
+/* ---------- 안내: 연습 기준값 ---------- */
+(async()=>{
+  try{const r=await apiGet({action:'config'});const c=r.config||{};
+    $('#cfgBox').innerHTML=`<b>이번 연습의 기준값</b>${API?'':' <small class="sub">(연습 모드: 이 브라우저에만 저장됩니다)</small>'}
+    <ul><li>인정신청: 훈련 개시일 <b>${esc(c.RECOG_DAYS_BEFORE)}일 전</b>까지</li><li>실시신고: 훈련 개시일 <b>${esc(c.START_DAYS_BEFORE)}일 전</b>까지</li>
+    <li>변경신고: 변경 적용일 <b>${esc(c.CHANGE_DAYS_BEFORE)}일 전</b>까지</li><li>완료신고: 훈련 종료일 후 <b>${esc(c.DONE_DAYS_AFTER)}일 이내</b></li>
+    <li>수료 기준: 출석률 <b>${Math.round(+c.ATTENDANCE_MIN*100)}% 이상</b></li></ul>
+    <p class="sub" style="margin:0">연습용 값이에요. 실제 기한은 현행 규정에서 확인해 근거 메모에 적으세요.</p>`;
+  }catch(e){$('#cfgBox').textContent='기준값을 불러오지 못했습니다: '+e}
+})();
+
+/* ---------- 신고 양식 ---------- */
+let curType='RECOG';
+$('#types').innerHTML=Object.entries(TYPES).map(([k,v],i)=>`<button type="button" data-k="${k}">${i+1}. ${v.name}<small>${v.hint}</small></button>`).join('');
+$('#types').onclick=e=>{const b=e.target.closest('button');if(b)setType(b.dataset.k)};
+function field([k,label,type,req]){
+  const r=req?' required':'';
+  if(type.startsWith('select:'))return `<label>${label}</label><select name="${k}"${r}>${type.slice(7).split('|').map(o=>`<option>${o}</option>`).join('')}</select>`;
+  if(type.startsWith('checks:'))return `<label>${label}</label><div class="checks">${type.slice(7).split('|').map(o=>`<label><input type="checkbox" name="${k}" value="${o}"> ${o}</label>`).join('')}</div>`;
+  if(type==='textarea')return `<label>${label}</label><textarea name="${k}"${r}></textarea>`;
+  return `<label>${label}</label><input name="${k}" type="${type}"${r}>`;
+}
+function setType(k){
+  curType=k;
+  document.querySelectorAll('#types button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+  $('#form').innerHTML=F[k].map(field).join('')+`<p style="margin-top:20px"><button class="acc">제출</button></p>`;
+  $('#result').innerHTML='';
+}
+setType('RECOG');
+$('#form').onsubmit=async e=>{
+  e.preventDefault();
+  const code=$('#code').value.trim(); if(!code){$('#result').innerHTML='<div class="msg err">팀코드를 넣어 주세요.</div>';return}
+  const fd=new FormData($('#form')),data={};
+  F[curType].forEach(([k,,t])=>{data[k]=t.startsWith('checks:')?fd.getAll(k):(fd.get(k)||'').toString().trim()});
+  const btn=$('#form button'); btn.disabled=true; btn.textContent='제출 중…';
+  try{
+    const r=await apiPost({action:'submit',code,type:curType,data});
+    $('#result').innerHTML=r.ok?`<div class="msg ok"><b>접수됐습니다. 신고번호 ${esc(r.id)}</b>\n\n자동 점검 결과\n${esc(r.notes.join('\n'))}\n\n강사 심사 결과는 '우리 팀 현황'에서 확인하세요.</div>`:`<div class="msg err">${esc(r.error)}</div>`;
+    if(r.ok){$('#code2').value=code;$('#form').reset()}
+  }catch(err){$('#result').innerHTML=`<div class="msg err">보내지 못했습니다: ${esc(err)}</div>`}
+  btn.disabled=false; btn.textContent='제출';
+};
+
+/* ---------- 목록 ---------- */
+const fmt=s=>s?new Date(s).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+function detail(f){return `<details><summary>제출 내용 보기</summary><pre>${esc(Object.entries(f.data||{}).map(([k,v])=>`${k}: ${Array.isArray(v)?v.join(', '):v}`).join('\n'))}</pre></details>`}
+function stCls(s){return 'st '+String(s).split(' ')[0]}
+
+$('#loadMine').onclick=async()=>{
+  const r=await apiGet({action:'list',code:$('#code2').value.trim()});
+  if(!r.ok){$('#mineList').innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
+  $('#mineList').innerHTML=`<p class="sub">${esc(r.team)} · ${r.filings.length}건</p>`+(r.filings.length?`<table><tr><th>신고번호</th><th>종류 · 과정</th><th>상태</th><th>자동 점검 · 강사 의견</th></tr>`+
+    r.filings.map(f=>`<tr><td>${esc(f.id)}<br><span class="sub">${fmt(f.submittedAt)}</span></td><td>${esc(f.type)}<br><span class="sub">${esc(f.courseName)}</span>${detail(f)}</td>
+    <td class="${stCls(f.status)}">${esc(f.status)}</td><td><div class="notes">${esc(f.notes)}</div>${f.comment?`<p style="margin:6px 0 0"><b>강사:</b> ${esc(f.comment)}</p>`:''}</td></tr>`).join('')+'</table>':'<p>아직 제출한 신고가 없습니다.</p>');
+};
+
+$('#loadReview').onclick=loadReview;
+async function loadReview(){
+  const code=$('#icode').value.trim(), r=await apiGet({action:'review-list',code});
+  if(!r.ok){$('#reviewList').innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
+  $('#reviewList').innerHTML=r.filings.length?`<table><tr><th>신고</th><th>자동 점검</th><th>심사</th></tr>`+r.filings.map(f=>`<tr>
+    <td><b>${esc(f.team)}</b> · ${esc(f.id)}<br>${esc(f.type)}<br><span class="sub">${esc(f.courseName)} · ${fmt(f.submittedAt)}</span>${detail(f)}</td>
+    <td><div class="notes">${esc(f.notes)}</div></td>
+    <td><div class="${stCls(f.status)}">${esc(f.status)}</div>
+      <textarea data-c="${esc(f.id)}" placeholder="의견(반려 사유 등)" style="min-height:60px;margin:6px 0">${esc(f.comment)}</textarea>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-id="${esc(f.id)}" data-d="승인">승인</button>
+      <button type="button" class="ghost" data-id="${esc(f.id)}" data-d="보완 요청">보완 요청</button>
+      <button type="button" class="acc" data-id="${esc(f.id)}" data-d="반려">반려</button></div></td></tr>`).join('')+'</table>':'<p>제출된 신고가 없습니다.</p>';
+}
+$('#reviewList').onclick=async e=>{
+  const b=e.target.closest('button[data-id]'); if(!b) return;
+  const comment=document.querySelector(`textarea[data-c="${CSS.escape(b.dataset.id)}"]`).value;
+  const r=await apiPost({action:'review',code:$('#icode').value.trim(),id:b.dataset.id,decision:b.dataset.d,comment});
+  if(!r.ok) $('#reviewList').insertAdjacentHTML('afterbegin',`<div class="msg err">${esc(r.error)}</div>`); else loadReview();
+};
+</script>
+</body></html>
