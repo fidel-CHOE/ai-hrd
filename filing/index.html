@@ -46,10 +46,15 @@ td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
 .notes{white-space:pre-line;font-size:13.5px;color:var(--sub)}
 details{margin-top:6px}summary{cursor:pointer;color:var(--sub);font-size:13.5px}
 pre{white-space:pre-wrap;font-size:13px;background:var(--tint);border-radius:8px;padding:8px 10px;margin:6px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.kpi small{display:block;color:var(--sub);font-size:13px}.kpi b{font-size:24px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 6px}.tabs button{background:var(--paper);color:var(--ink);border:1px solid var(--line);font-weight:500;padding:7px 14px;font-size:14.5px}.tabs button.on{background:var(--navy);color:#fff}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.filters select,.filters input{width:auto}
+.st.제출{color:var(--sub)}.none{color:var(--sub)}.flag{color:var(--bad);font-size:13px}
 footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </style></head><body>
 <nav class="top"><b>배움결 모의 훈련신고 센터</b>
-<a data-tab="guide">안내</a><a data-tab="new">신고하기</a><a data-tab="mine">우리 팀 현황</a><a data-tab="review">강사 심사</a></nav>
+<a data-tab="guide">안내</a><a data-tab="new">신고하기</a><a data-tab="mine">우리 팀 현황</a><a data-tab="review">강사 심사</a><a data-tab="admin">Admin</a></nav>
 <div class="mock">교육용 모의 신고입니다. 실제 기관에 제출되지 않습니다.</div>
 <main>
 
@@ -89,6 +94,14 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <div class="row"><div><label>강사 코드</label><input id="icode" type="password" autocomplete="off"></div>
 <div style="align-self:end"><button id="loadReview" type="button">불러오기</button></div></div>
 <div id="reviewList"></div>
+</section>
+
+<section id="t-admin">
+<h1>Admin</h1>
+<p class="sub">팀별 진행 현황과 제출·심사 History를 봅니다. 강사 코드로 엽니다.</p>
+<div class="row"><div><label>강사 코드</label><input id="acode" type="password" autocomplete="off"></div>
+<div style="align-self:end"><button id="loadAdmin" type="button">불러오기</button></div></div>
+<div id="adminOut"></div>
 </section>
 </main>
 <footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · <a href="../">고객사 소개로</a></footer>
@@ -135,7 +148,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 
 /* ---------- 탭 ---------- */
 function show(){
-  let t = (location.hash||'#guide').slice(1); if(!['guide','new','mine','review'].includes(t)) t='guide';
+  let t = (location.hash||'#guide').slice(1); if(!['guide','new','mine','review','admin'].includes(t)) t='guide';
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on', s.id==='t-'+t));
   document.querySelectorAll('.top a').forEach(a=>a.classList.toggle('on', a.dataset.tab===t));
 }
@@ -149,6 +162,7 @@ const Mock = (()=>{
   const teams={'team1-code':'1팀','team2-code':'2팀','team3-code':'3팀','team4-code':'4팀'};
   const IC='demo-instructor';
   const load=()=>JSON.parse(localStorage.getItem(K)||'[]'), save=a=>localStorage.setItem(K,JSON.stringify(a));
+  const HK=K+'-history', hist=()=>JSON.parse(localStorage.getItem(HK)||'[]'), addH=(kind,f,status,content,prev)=>{const h=hist();h.push({at:new Date().toISOString(),kind,id:f.id,team:f.team,typeKey:f.typeKey,type:TYPES[f.typeKey].name,status,content:content||'',prev:prev||''});localStorage.setItem(HK,JSON.stringify(h))};
   const day=s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(+m[1],m[2]-1,+m[3]):null};
   const today=()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())};
   const diff=(a,b)=>Math.round((a-b)/864e5);
@@ -182,9 +196,11 @@ const Mock = (()=>{
         let rel=null;if(need){const pv=all.find(f=>f.team===tm&&f.id===String(d.refId||'').trim());if(pv&&need.includes(pv.typeKey)&&pv.status==='승인')rel=pv}
         const notes=check(b.type,d,cfg,rel),n=new Date(),id=`${b.type}-${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(all.length+1).padStart(3,'0')}`;
         all.push({id,submittedAt:n.toISOString(),team:tm,typeKey:b.type,type:TYPES[b.type].name,courseName:d.courseName||(rel&&rel.courseName)||'',baseDate:d.startDate||d.effectiveDate||d.endDate||'',data:d,notes:notes.join('\n'),status:'제출',comment:'',reviewedAt:'',refId:rel?rel.id:(d.refId||'')});
-        save(all);return{ok:true,id,notes}}
+        save(all);addH('제출',all[all.length-1],'제출',notes.join('\n'));return{ok:true,id,notes}}
       if(b.action==='review'){if(b.code!==IC)return{ok:false,error:'강사 코드가 맞지 않습니다.'};const f=all.find(x=>x.id===b.id);if(!f)return{ok:false,error:'신고번호를 찾지 못했습니다.'};
-        f.status=b.decision;f.comment=b.comment||'';f.reviewedAt=new Date().toISOString();save(all);return{ok:true}}
+        const prev=f.status;f.status=b.decision;f.comment=b.comment||'';f.reviewedAt=new Date().toISOString();save(all);addH('심사',f,b.decision,f.comment,prev);return{ok:true}}
+      if(b.action==='admin'){if(b.code!==IC)return{ok:false,error:'강사 코드가 맞지 않습니다. (연습 모드: demo-instructor)'};
+        return{ok:true,filings:load().reverse(),history:hist(),teams:[{team:'1팀',client:'한결생활'},{team:'2팀',client:'코드스텝아카데미'},{team:'3팀',client:'푸른내일청소년재단'},{team:'4팀',client:'브루앤코'}],config:cfg,sheetUrl:''}}
     }
   };
 })();
@@ -273,5 +289,61 @@ $('#reviewList').onclick=async e=>{
   const r=await apiPost({action:'review',code:$('#icode').value.trim(),id:b.dataset.id,decision:b.dataset.d,comment});
   if(!r.ok) $('#reviewList').insertAdjacentHTML('afterbegin',`<div class="msg err">${esc(r.error)}</div>`); else loadReview();
 };
+/* ---------- Admin ---------- */
+let AD=null, atab='board';
+$('#acode').value=sessionStorage.getItem('filing-acode')||'';
+$('#loadAdmin').onclick=async()=>{
+  const code=$('#acode').value.trim();
+  $('#adminOut').innerHTML='<div class="msg">불러오는 중…</div>';
+  try{const r=await apiPost({action:'admin',code});
+    if(!r.ok){$('#adminOut').innerHTML=`<div class="msg err">${esc(r.error)}${r.error==='알 수 없는 요청입니다.'?'\nApps Script를 새 버전으로 배포해야 Admin이 열립니다.':''}</div>`;return}
+    sessionStorage.setItem('filing-acode',code);AD=r;drawAdmin();
+  }catch(e){$('#adminOut').innerHTML=`<div class="msg err">불러오지 못했습니다: ${esc(e)}</div>`}
+};
+const ORDER=['RECOG','START','CHANGE','DONE'];
+function nextStep(fs){
+  const ok=k=>fs.some(f=>f.typeKey===k&&f.status==='승인');
+  if(fs.some(f=>f.status==='제출'))return '강사 심사 대기';
+  if(!ok('RECOG'))return fs.some(f=>f.typeKey==='RECOG')?'인정신청 다시 내기':'인정신청 내기';
+  if(!ok('START'))return fs.some(f=>f.typeKey==='START')?'실시신고 다시 내기':'실시신고 내기';
+  if(!ok('DONE'))return '완료신고 내기(1/25)';
+  return '완료';
+}
+function drawAdmin(){
+  const F_=AD.filings, H=AD.history;
+  const cnt=s=>F_.filter(f=>f.status===s).length;
+  $('#adminOut').innerHTML=`<p class="sub" style="margin-top:10px">마지막 불러오기 ${new Date().toLocaleString('ko-KR')}${AD.config.OPEN==='N'?' · <b>제출 닫힘</b>':''}${AD.sheetUrl?` · <a href="${esc(AD.sheetUrl)}" target="_blank">시트 열기</a>`:''}</p>
+  <div class="kpis"><div class="kpi"><small>전체 신고</small><b>${F_.length}</b></div><div class="kpi"><small>심사 대기</small><b>${cnt('제출')}</b></div>
+  <div class="kpi"><small>승인</small><b>${cnt('승인')}</b></div><div class="kpi"><small>보완 요청</small><b>${cnt('보완 요청')}</b></div><div class="kpi"><small>반려</small><b>${cnt('반려')}</b></div>
+  <div class="kpi"><small>History</small><b>${H.length}</b></div></div>
+  <div class="tabs">${[['board','팀별 현황'],['hist','History']].map(([k,t])=>`<button type="button" data-t="${k}" class="${atab===k?'on':''}">${t}</button>`).join('')}
+  <button type="button" data-csv="1">CSV 내려받기</button><button type="button" data-re="1">새로 고침</button></div><div id="apane"></div>`;
+  $('#adminOut').querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.csv)return csvH();if(b.dataset.re)return $('#loadAdmin').click();atab=b.dataset.t;drawAdmin()};
+  const P=$('#apane');
+  if(atab==='board'){
+    P.innerHTML=`<table><tr><th>팀 · 고객사</th>${ORDER.map(k=>`<th>${esc(TYPES[k].name)}</th>`).join('')}<th>다음 할 일</th></tr>${AD.teams.map(t=>{
+      const fs=F_.filter(f=>f.team===t.team);
+      return `<tr><td><b>${esc(t.team)}</b><br><span class="sub">${esc(t.client)}</span></td>${ORDER.map(k=>{const m=fs.filter(f=>f.typeKey===k);if(!m.length)return '<td class="none">—</td>';
+        const last=m[0],x=(last.notes.match(/✗/g)||[]).length;
+        return `<td><span class="${stCls(last.status)}">${esc(last.status)}</span> <span class="sub">${m.length}건</span>${x?`<div class="flag">자동 점검 ✗ ${x}</div>`:''}<div class="sub" style="font-size:12.5px">${esc(last.id)}</div></td>`}).join('')}
+        <td><b>${esc(nextStep(fs))}</b></td></tr>`}).join('')}</table>
+      <p class="sub">칸마다 그 신고의 가장 최근 건입니다. 심사는 '강사 심사' 탭에서 합니다.</p>`;
+  }else{
+    P.innerHTML=`<div class="filters"><select id="hf1"><option value="">모든 팀</option>${AD.teams.map(t=>`<option>${esc(t.team)}</option>`).join('')}</select>
+    <select id="hf2"><option value="">제출·심사 모두</option><option>제출</option><option>심사</option></select><input id="hf3" placeholder="신고번호 검색"></div><div id="hl"></div>`;
+    ['hf1','hf2','hf3'].forEach(id=>$('#'+id).oninput=drawH);drawH();
+  }
+}
+function drawH(){
+  const a=$('#hf1').value,b=$('#hf2').value,q=$('#hf3').value.trim();
+  const L=AD.history.filter(h=>(!a||h.team===a)&&(!b||h.kind===b)&&(!q||h.id.includes(q))).slice().reverse();
+  $('#hl').innerHTML=L.length?`<table><tr><th>시각</th><th>팀</th><th>구분</th><th>신고</th><th>상태</th><th>내용</th></tr>${L.map(h=>`<tr><td class="sub">${fmt(h.at)}</td><td>${esc(h.team)}</td><td>${esc(h.kind)}</td>
+    <td>${esc(h.id)}<br><span class="sub">${esc(h.type)}</span></td><td><span class="${stCls(h.status)}">${esc(h.status)}</span>${h.prev?`<br><span class="sub">← ${esc(h.prev)}</span>`:''}</td><td><div class="notes">${esc(h.content)}</div></td></tr>`).join('')}</table>`:'<p>해당 기록이 없습니다.</p>';
+}
+function csvH(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['시각','팀','구분','신고번호','신고종류','상태','이전 상태','내용'].map(q).join(',')].concat(AD.history.map(h=>[new Date(h.at).toLocaleString('ko-KR'),h.team,h.kind,h.id,h.type,h.status,h.prev,h.content].map(q).join(',')));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'}));a.download='filing_history_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+}
 </script>
 </body></html>

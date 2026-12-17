@@ -5,12 +5,16 @@
  * 시트 3개를 씁니다(setup()이 만들어 줍니다).
  *   설정   : key | value | 메모      — 기한·수료 기준·강사 코드
  *   팀     : 팀 | 팀코드 | 고객사     — 팀별 제출 코드
- *   신고   : 신고 1건 = 1행
+ *   신고   : 신고 1건 = 1행(현재 상태)
+ *   이력   : 제출·심사 한 번 = 1행(History, 지우지 않음). 없으면 저절로 생깁니다.
+ * Admin 모드: 화면의 Admin 탭에서 강사 코드로 현황·History를 봅니다.
  */
 
 const SHEET_CONFIG = '설정';
 const SHEET_TEAMS = '팀';
 const SHEET_FILINGS = '신고';
+const SHEET_HISTORY = '이력';
+const HISTORY_HEADERS = ['시각', '구분', '신고번호', '팀', '신고종류', '상태', '내용', '이전 상태'];
 
 const TYPES = {
   RECOG: '훈련과정 인정신청',
@@ -53,6 +57,19 @@ function setup() {
     f.appendRow(FILING_HEADERS);
     f.setFrozenRows(1);
   }
+  historySheet_();
+}
+
+/** 이력 시트(없으면 만듦) */
+function historySheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName(SHEET_HISTORY);
+  if (!h) { h = ss.insertSheet(SHEET_HISTORY); h.appendRow(HISTORY_HEADERS); h.setFrozenRows(1); }
+  return h;
+}
+
+function addHistory_(kind, id, team, type, status, content, prev) {
+  historySheet_().appendRow([new Date(), kind, id, team, type, status, content || '', prev || '']);
 }
 
 /* ---------- 입출력 ---------- */
@@ -89,6 +106,7 @@ function doPost(e) {
     const body = JSON.parse(e.postData.contents || '{}');
     if (body.action === 'submit') return json_(submit_(body));
     if (body.action === 'review') return json_(review_(body));
+    if (body.action === 'admin') return json_(admin_(body));
     return json_({ ok: false, error: '알 수 없는 요청입니다.' });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -221,6 +239,7 @@ function submit_(b) {
   const baseDate = d.startDate || d.effectiveDate || d.endDate || '';
   sh.appendRow([id, new Date(), team, b.type, d.courseName || (related && related.courseName) || '', baseDate,
     JSON.stringify(d), notes.join('\n'), '제출', '', '', related ? related.id : (d.refId || '')]);
+  addHistory_('제출', id, team, b.type, '제출', notes.join('\n'), '');
   return { ok: true, id: id, notes: notes };
 }
 
@@ -233,8 +252,24 @@ function review_(b) {
   const ids = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 1).getValues().map(r => String(r[0]));
   const i = ids.indexOf(String(b.id));
   if (i < 0) return { ok: false, error: '신고번호를 찾지 못했습니다.' };
+  const row = sh.getRange(i + 2, 1, 1, FILING_HEADERS.length).getValues()[0];
   sh.getRange(i + 2, 9, 1, 3).setValues([[b.decision, b.comment || '', new Date()]]);
+  addHistory_('심사', String(b.id), row[2], row[3], b.decision, b.comment || '', row[8]);
   return { ok: true };
+}
+
+/* ---------- Admin ---------- */
+
+function admin_(b) {
+  if (!isInstructor_(b.code)) return { ok: false, error: '강사 코드가 맞지 않습니다.' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const h = historySheet_();
+  const history = h.getLastRow() < 2 ? [] : h.getRange(2, 1, h.getLastRow() - 1, HISTORY_HEADERS.length).getValues()
+    .map(r => ({ at: r[0] instanceof Date ? r[0].toISOString() : String(r[0]), kind: r[1], id: String(r[2]), team: String(r[3]),
+      typeKey: r[4], type: TYPES[r[4]] || r[4], status: r[5], content: String(r[6]), prev: String(r[7]) }));
+  const teams = ss.getSheetByName(SHEET_TEAMS).getDataRange().getValues().slice(1).filter(r => r[0])
+    .map(r => ({ team: String(r[0]), client: String(r[2]) }));
+  return { ok: true, filings: listFilings_(null), history: history, teams: teams, config: publicConfig_(), types: TYPES, sheetUrl: ss.getUrl() };
 }
 
 /* ---------- 목록 ---------- */
