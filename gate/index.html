@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>배움결 Gate Agent</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f6fa,#12152a);--paper:light-dark(#fff,#1b1f38);--ink:light-dark(#1f2233,#e8e9f2);--sub:light-dark(#5a5f73,#a9adc4);--line:light-dark(#e3e6ee,#2c3152);--navy:#1E2761;--acc:#F96167;--tint:light-dark(#eef1fb,#232a4d);--warm:light-dark(#fff7e8,#2e2a1e);--ok:light-dark(#1d7a4a,#5fd39a);--mid:light-dark(#a15c00,#f0b44c);--bad:light-dark(#b42318,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Pretendard,"맑은 고딕","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+.top{background:var(--navy);color:#fff;padding:12px max(4vw,16px);display:flex;gap:18px;align-items:center}
+.top b{margin-right:auto;font-size:15px}
+.top a{color:#fff;opacity:.8;font-size:14px;text-decoration:none}
+.mock{background:var(--acc);color:#fff;text-align:center;font-size:13.5px;font-weight:600;padding:5px 12px}
+main{max-width:900px;margin:0 auto;padding:18px max(4vw,16px) 70px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.2;margin:18px 0 6px}
+h2{font-size:20px;margin:26px 0 8px}
+p{margin:0 0 12px}.sub{color:var(--sub)}
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin:14px 0}
+.gates button{font:inherit;text-align:left;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer}
+.gates button b{display:block;font-size:17px}
+.gates button small{display:block;color:var(--sub);font-size:13.5px;line-height:1.5}
+.gates button.on{border:2px solid var(--acc)}
+.gates button:disabled{opacity:.45;cursor:not-allowed}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:14px 0}
+.box.warm{background:var(--warm);border-color:transparent}
+label{display:block;font-weight:600;font-size:14.5px;margin:14px 0 4px}
+label small{font-weight:400;color:var(--sub)}
+input,select,textarea{width:100%;font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+textarea{min-height:260px;resize:vertical;font-size:14.5px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0 14px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--sub);font-size:14.5px;cursor:pointer;margin-top:4px}
+.drop.over{border-color:var(--acc);color:var(--ink)}
+.files{list-style:none;padding:0;margin:8px 0}
+.files li{display:flex;gap:8px;align-items:center;font-size:14px;padding:4px 0}
+.files li button{background:none;color:var(--sub);padding:0 6px;font-weight:400}
+button.main{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 26px;background:var(--navy);color:#fff;cursor:pointer;margin-top:16px}
+button.main:disabled{opacity:.5;cursor:wait}
+.msg{border-radius:10px;padding:12px 16px;margin:14px 0;font-size:15px}
+.msg.err{background:light-dark(#fdecea,#3a1d1d)}
+.msg.wait{background:var(--tint)}
+.verdict{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.verdict .big{font-size:28px;font-weight:800}
+.verdict .big.통과{color:var(--ok)}.verdict .big.보류{color:var(--bad)}
+table{width:100%;border-collapse:collapse;background:var(--paper);font-size:14.5px;border-radius:10px;overflow:hidden;margin:10px 0}
+th{background:var(--navy);color:#fff;text-align:left;font-weight:600;padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top}
+td.m{font-size:20px;font-weight:800;text-align:center;width:48px}
+td.m.o{color:var(--ok)}td.m.t{color:var(--mid)}td.m.x{color:var(--bad)}
+td.q{color:var(--sub);font-size:13.5px}
+.closing{border-top:1px solid var(--line);padding-top:10px;color:var(--sub);font-size:14px}
+footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
+@media print{.top,.mock,#form,footer{display:none}}
+</style></head><body>
+<nav class="top"><b>㈜배움결 과정개발팀 · Gate Agent</b><a href="../">고객사 소개</a></nav>
+<div class="mock">교육용 가상 자료입니다. 판정은 참고이고, 최종 판단은 작성자와 팀장이 합니다.</div>
+<main>
+<h1>Gate 심사 받기</h1>
+<p class="sub">산출물을 붙여 넣거나 파일로 올리면 Gate 기준으로 ○ △ ✕ 판정을 돌려 드립니다. 고쳐 주지 않고 어디가 왜 부족한지만 짚습니다.</p>
+
+<div id="form">
+<div class="gates" id="gates"></div>
+<div class="box warm" id="hint"></div>
+
+<div class="row">
+<div><label>입장 코드 <small>(강사가 슬랙에 올린 코드)</small></label><input id="code" autocomplete="off"></div>
+<div><label>팀</label><select id="team"><option value="">고르세요</option><option>1팀</option><option>2팀</option><option>3팀</option><option>4팀</option></select></div>
+<div><label>이름</label><input id="name" autocomplete="name" maxlength="20"></div>
+</div>
+
+<label>산출물 붙여 넣기</label>
+<textarea id="text" placeholder="워크북에서 해당 부분을 복사해 붙여 넣으세요. 표도 그대로 붙여 넣으면 됩니다."></textarea>
+<label>또는 파일 올리기 <small>(docx · xlsx · pdf · txt · 사진, 합계 15MB까지 · pptx는 PDF로 저장해서)</small></label>
+<div class="drop" id="drop">여기로 끌어 놓거나 눌러서 고르세요<input type="file" id="file" multiple hidden accept=".docx,.xlsx,.pdf,.txt,.md,.csv,.png,.jpg,.jpeg,.webp"></div>
+<ul class="files" id="files"></ul>
+<button class="main" id="go" type="button">판정 받기</button>
+</div>
+
+<div id="out"></div>
+</main>
+<footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · 올린 산출물은 강사가 수업 개선을 위해 봅니다. 개인정보는 넣지 마세요.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+/* Apps Script 웹 앱 주소. 비워 두면 화면만 미리 보는 연습 모드(가짜 판정)로 동작합니다. */
+const API = '';
+
+const GATES = {
+  G1:{title:'G① 분석 Gate',day:'D1 · 12/21',what:'분석 결과서',hint:'<b>G① 분석 Gate</b> · 워크북 <b>6번(분석 결과서)</b>만 올리세요. 6-1 요약 3줄은 꼬리표가 없어도 됩니다.<br>판정 기준: 문제 정의(A1~A4) · 근거(B1~B4)'},
+  G2:{title:'G② 설계 Gate',day:'D2 · 12/22',what:'체계도 · 학습목표 · 평가 · 코스맵',hint:'<b>G② 설계 Gate</b> · 체계도, 학습목표 명세서, 평가도구 설계표, 코스맵 <b>네 가지</b>를 올리세요. <b>분석 결과서 요약</b>도 함께 넣어야 정렬(C10)을 제대로 봅니다.<br>판정 기준: 정렬 C1~C10'},
+  G3:{title:'G③ 개발 Gate',day:'D3 · 12/23',what:'교수전략 · 교안 · 형성평가 · 개발 계획 · 안내문',hint:'<b>G③ 개발 Gate</b> · 교수전략표, 교안, 형성평가 기록, 개발 계획표, 안내문 최종본을 올리세요. <b>평가도구 설계표</b>도 함께 넣어야 정렬(D2)을 봅니다.<br>판정 기준: 정렬과 실행 가능성 D1~D10'}
+};
+let gate = 'G1', open = ['G1','G2','G3'], files = [];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function drawGates(){
+  $('#gates').innerHTML = Object.entries(GATES).map(([k,g]) =>
+    `<button data-g="${k}" class="${k===gate?'on':''}" ${open.includes(k)?'':'disabled'}><b>${g.title}</b><small>${g.day} · ${g.what}${open.includes(k)?'':' · 아직 닫힘'}</small></button>`).join('');
+  $('#hint').innerHTML = GATES[gate].hint;
+}
+$('#gates').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; gate = b.dataset.g; drawGates(); };
+
+['code','team','name'].forEach(id => { const v = localStorage.getItem('gate-'+id); if (v) $('#'+id).value = v; });
+
+/* ---------- 파일 ---------- */
+const drop = $('#drop'), picker = $('#file');
+drop.onclick = () => picker.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+picker.onchange = () => { addFiles(picker.files); picker.value = ''; };
+
+const b64 = buf => { let s = '', a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
+async function addFiles(list){
+  for (const f of list) {
+    const ext = f.name.split('.').pop().toLowerCase();
+    try {
+      const buf = await f.arrayBuffer();
+      let item;
+      if (ext === 'docx') item = {name:f.name, kind:'text', data:(await mammoth.convertToMarkdown({arrayBuffer:buf})).value};
+      else if (ext === 'xlsx') { const wb = XLSX.read(buf); item = {name:f.name, kind:'text', data:wb.SheetNames.map(n => '## 시트: '+n+'\n'+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n\n')}; }
+      else if (ext === 'pdf') item = {name:f.name, kind:'pdf', data:b64(buf), size:f.size};
+      else if (['png','jpg','jpeg','webp'].includes(ext)) item = {name:f.name, kind:'image', mime:f.type || 'image/'+(ext==='jpg'?'jpeg':ext), data:b64(buf), size:f.size};
+      else if (['txt','md','csv'].includes(ext)) item = {name:f.name, kind:'text', data:await f.text()};
+      else { alert(f.name + ': 이 형식은 못 읽습니다. PDF로 저장해서 올려 주세요.'); continue; }
+      files.push(item);
+    } catch (err) { alert(f.name + ': 읽지 못했습니다. ' + err); }
+  }
+  drawFiles();
+}
+function drawFiles(){
+  $('#files').innerHTML = files.map((f,i) => `<li>📄 ${esc(f.name)} <small class="sub">${f.kind==='text'?(f.data.length.toLocaleString()+'자'):(Math.round(f.size/1024)+'KB')}</small><button data-i="${i}" title="빼기">✕ 빼기</button></li>`).join('');
+}
+$('#files').onclick = e => { const b = e.target.closest('button'); if (b) { files.splice(+b.dataset.i, 1); drawFiles(); } };
+
+/* ---------- 판정 ---------- */
+$('#go').onclick = async () => {
+  const body = {gate, code:$('#code').value.trim(), team:$('#team').value, name:$('#name').value.trim(), text:$('#text').value, files};
+  if (!body.team || !body.name) return show('<div class="msg err">팀과 이름을 넣어 주세요.</div>');
+  if (!body.text.trim() && !files.length) return show('<div class="msg err">산출물을 붙여 넣거나 파일을 올려 주세요.</div>');
+  const bin = files.reduce((s,f) => s + (f.size||0), 0);
+  if (bin > 15*1024*1024) return show('<div class="msg err">파일 합계가 15MB를 넘습니다. 필요한 부분만 올려 주세요.</div>');
+  ['code','team','name'].forEach(id => localStorage.setItem('gate-'+id, $('#'+id).value));
+  $('#go').disabled = true;
+  show('<div class="msg wait">판정 중입니다. 30초~1분쯤 걸립니다. 창을 닫지 마세요.</div>');
+  try {
+    const r = API ? await (await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)})).json() : demo(body);
+    if (!r.ok) show(`<div class="msg err">${esc(r.error)}</div>`); else render(r);
+  } catch (err) { show(`<div class="msg err">연결에 실패했습니다. 잠시 뒤 다시 눌러 주세요. (${esc(err)})</div>`); }
+  $('#go').disabled = false;
+};
+function show(h){ $('#out').innerHTML = h; $('#out').scrollIntoView({behavior:'smooth', block:'start'}); }
+function render(r){
+  const x = r.result, cls = {'○':'o','△':'t','✕':'x'};
+  show(`<h2>${esc(r.title)} 판정</h2>
+  <div class="verdict"><span class="big ${esc(x.verdict)}">${esc(x.verdict)}</span><span>✕ ${x.x_count}개 · ${new Date().toLocaleString('ko-KR')}${r.left!==undefined?` · 오늘 이 Gate 남은 횟수 ${r.left}번`:''}</span></div>
+  <table><thead><tr><th>항목</th><th>판정</th><th>짚은 곳</th><th>왜</th></tr></thead><tbody>
+  ${x.rows.map(o => `<tr><td><b>${esc(o.item)}</b></td><td class="m ${cls[o.mark]||''}">${esc(o.mark)}</td><td class="q">${esc(o.quote)}</td><td>${esc(o.why)}</td></tr>`).join('')}
+  </tbody></table>
+  <h2>${esc(r.nextLabel)}</h2><ol>${x.next_steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+  <p class="closing">${esc(r.closing)}</p>
+  <p class="sub">이 화면을 캡처해 워크북의 Gate 기록 칸에 붙이세요. 인쇄(Ctrl+P)하면 판정만 나옵니다.</p>`);
+}
+
+/* ---------- 연습 모드(API 비었을 때): 화면 미리 보기용 가짜 판정 ---------- */
+function demo(b){
+  const items = {G1:['A1','A2','A3','A4','B1','B2','B3','B4'], G2:['C1','C2','C3','C4','C5','C6','C7','C8','C9','C10'], G3:['D1','D2','D3','D4','D5','D6','D7','D8','D9','D10']}[b.gate];
+  const rows = items.map((it,i) => ({item:it, mark:i===1?'✕':(i===3?'△':'○'), quote:i===1?'"신입사원의 조직 적응 의식이 부족하다"':'(연습 모드 예시)', why:i===1?'격차 자리에 의식 부족이 있습니다. 보이는 행동이나 숫자로 쓰였는지 다시 보세요.':'연습 모드라 실제 판정이 아닙니다.'}));
+  return {ok:true, title:GATES[b.gate].title+' (연습 모드)', nextLabel:'고칠 순서', closing:'이 판정은 참고입니다. 최종 판단은 작성자와 팀장이 합니다.',
+    result:{rows, x_count:1, verdict:'보류', next_steps:['연습 모드입니다.','Apps Script 주소를 넣으면 실제 판정이 나옵니다.','—']}};
+}
+
+/* ---------- 열린 Gate 불러오기 ---------- */
+(async () => {
+  if (API) try { const r = await (await fetch(API)).json(); if (r.ok) { open = r.gates; if (!r.open) open = []; if (!open.includes(gate)) gate = open[0] || 'G1'; } } catch (e) {}
+  drawGates();
+  if (API && !open.length) show('<div class="msg err">지금은 Gate가 닫혀 있습니다. 수업 시간에 열립니다.</div>');
+})();
+</script>
+</body></html>
