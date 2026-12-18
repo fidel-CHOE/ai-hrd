@@ -42,6 +42,8 @@ function setup() {
       ['OPEN', 'Y', 'N이면 제출을 받지 않음']
     ]);
   }
+  if (cfg.getDataRange().getValues().every(r => String(r[0]) !== 'TEAM_SHEET_ID'))
+    cfg.appendRow(['TEAM_SHEET_ID', '', '공통 팀코드: 팀 랩업 시트의 ID(주소의 /d/ 와 /edit 사이). 넣으면 이 시트의 팀 탭 대신 그 코드를 씀']);
   const teams = ss.getSheetByName(SHEET_TEAMS) || ss.insertSheet(SHEET_TEAMS);
   if (teams.getLastRow() === 0) {
     teams.appendRow(['팀', '팀코드', '고객사']);
@@ -133,6 +135,15 @@ function publicConfig_() {
 
 function teamByCode_(code) {
   if (!code) return null;
+  // 공통 팀코드: TEAM_SHEET_ID(팀 랩업 시트)가 있으면 그 시트의 '팀' 탭만 봅니다.
+  const centralId = String(config_().TEAM_SHEET_ID || '').trim();
+  if (centralId) {
+    try {
+      const c = SpreadsheetApp.openById(centralId).getSheetByName('팀').getDataRange().getValues();
+      const h = c.slice(1).find(r => r[0] && String(r[1]).trim() === String(code).trim());
+      return h ? String(h[0]).trim() : null;
+    } catch (e) { return null; }
+  }
   const rows = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_TEAMS).getDataRange().getValues();
   const hit = rows.slice(1).find(r => String(r[1]).trim() === String(code).trim());
   return hit ? String(hit[0]) : null;

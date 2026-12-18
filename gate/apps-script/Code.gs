@@ -145,6 +145,8 @@ function setup() {
     cfg.getRange(2, 1, rows.length, 3).setValues(rows);
     cfg.setColumnWidth(3, 420);
   }
+  if (cfg.getDataRange().getValues().every(r => String(r[0]) !== 'TEAM_SHEET_ID'))
+    cfg.appendRow(['TEAM_SHEET_ID', '', '공통 팀코드: 팀 랩업 시트의 ID(주소의 /d/ 와 /edit 사이). 넣으면 팀코드로 입장, CLASS_CODE도 계속 됨']);
   const log = ss.getSheetByName(SHEET_LOG) || ss.insertSheet(SHEET_LOG);
   if (log.getLastRow() === 0) {
     log.appendRow(LOG_HEADERS);
@@ -162,6 +164,18 @@ function testApiKey() {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 공통 팀코드: 설정 TEAM_SHEET_ID(팀 랩업 시트 ID)가 있으면 그 시트 '팀' 탭에서 코드를 찾아 팀 이름을 돌려줍니다. */
+function centralTeam_(c, code) {
+  const id = String(c.TEAM_SHEET_ID || '').trim();
+  code = String(code || '').trim();
+  if (!id || !code) return null;
+  try {
+    const sh = SpreadsheetApp.openById(id).getSheetByName('팀');
+    const hit = sh.getDataRange().getValues().slice(1).find(r => r[0] && String(r[1]).trim() === code);
+    return hit ? String(hit[0]).trim() : null;
+  } catch (e) { return null; }
 }
 
 function config_() {
@@ -191,12 +205,13 @@ function doPost(e) {
     const c = config_();
     if (b.action === 'admin') return json_(admin_(b, c));
     if (String(c.OPEN).toUpperCase() !== 'Y') return json_({ ok: false, error: '지금은 Gate가 닫혀 있습니다.' });
-    if (!c.CLASS_CODE || c.CLASS_CODE === 'change-me' || String(b.code || '').trim() !== String(c.CLASS_CODE).trim())
-      return json_({ ok: false, error: '입장 코드가 맞지 않습니다.' });
+    const codeTeam = centralTeam_(c, b.code);
+    const classOk = c.CLASS_CODE && c.CLASS_CODE !== 'change-me' && String(b.code || '').trim() === String(c.CLASS_CODE).trim();
+    if (!codeTeam && !classOk) return json_({ ok: false, error: '팀코드가 맞지 않습니다. 팀원에게 바뀐 코드를 물어보세요.' });
     const gate = String(b.gate || '');
     if (!GATES[gate] || openGates_(c).indexOf(gate) < 0) return json_({ ok: false, error: '아직 열리지 않은 Gate입니다.' });
     const name = String(b.name || '').trim().slice(0, 20);
-    const team = String(b.team || '').trim().slice(0, 10);
+    const team = codeTeam || String(b.team || '').trim().slice(0, 10);
     if (!name || !team) return json_({ ok: false, error: '팀과 이름을 넣어 주세요.' });
     const text = String(b.text || '').slice(0, 200000);
     const files = Array.isArray(b.files) ? b.files.slice(0, 6) : [];

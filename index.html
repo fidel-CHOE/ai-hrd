@@ -71,6 +71,19 @@ details.d .files{padding:0 6px 8px 96px}
 .where div{background:var(--tint);border-radius:14px;padding:14px 16px}
 .where b{display:block;margin-bottom:4px}
 .where p{margin:0;font-size:14.5px}
+
+.files li.lock{opacity:.6}.files .when{font-size:12.5px;color:var(--sub);font-weight:400;margin-left:6px}
+.ed{border:0;background:var(--tint);color:var(--ink);border-radius:6px;font:inherit;font-size:12.5px;padding:2px 8px;cursor:pointer;margin-left:auto;white-space:nowrap}
+#adminArea{position:relative;z-index:2;margin-bottom:40px}
+.adminbar{background:var(--warm);border-radius:12px;padding:12px 16px;margin:18px 0 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.adminbar input{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+.adminbar button,.mdl button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 14px;background:var(--navy);color:#fff;cursor:pointer}
+.adminbar button.ghost,.mdl button.ghost{background:var(--tint);color:var(--ink)}
+.mdl{position:fixed;inset:0;background:#0008;z-index:30;display:flex;align-items:center;justify-content:center;padding:16px}
+.mdl .card{background:var(--paper);border-radius:16px;padding:20px;max-width:460px;width:100%}
+.mdl label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}.mdl input,.mdl select{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+.mdl .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}.mdl .err{color:#b42318;font-size:14px;margin-top:8px}
+.codes{width:100%;border-collapse:collapse;background:var(--paper);font-size:14px;margin-top:8px}.codes td,.codes th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}.codes input{width:140px}
 footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 @media (max-width:820px){.today,.cal{grid-template-columns:1fr}.today{margin-top:-20px}details.d .files{padding-left:8px}}
 </style></head><body>
@@ -78,7 +91,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <nav class="top"><b>㈜배움결 프로젝트 · 과정 홈</b>
 <a href="#today">오늘</a><a href="#tools">도구</a><a href="#schedule">전체 일정</a><a href="#where">어디서 무엇을</a><a href="clients/">고객사 소개</a></nav>
 <div class="notice" id="notice" hidden></div>
-<div class="mock" id="mock" hidden>화면 시안입니다. 자료 링크는 예시이며, 실제 링크는 구글 시트 '자료' 탭에서 넣습니다.</div>
+<div class="mock" id="mock" hidden>연습 모드입니다. 자료 링크는 예시입니다. (Admin: 메뉴 → 과정 홈 Admin, 강사 코드 demo-admin)</div>
 
 <header class="hero"><div class="in">
   <div class="k" id="heroK">AI HRD 프로젝트 과정 · PHASE 4 수습 프로젝트 → PHASE 6 팀 프로젝트</div>
@@ -88,6 +101,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </div></header>
 
 <main>
+<div id="adminArea" hidden></div>
 <section id="today" class="today">
   <div class="panel"><h3 id="flowTitle">오늘의 흐름</h3><ul class="flow" id="flow"></ul></div>
   <div class="panel"><h3>오늘의 자료 <small class="empty" style="font-weight:400">받아서 내 드라이브 폴더에 저장한 뒤 작업합니다</small></h3><ul class="files" id="todayFiles"></ul>
@@ -117,6 +131,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </main>
 <footer>㈜배움결은 교육용 가상 회사입니다 · 고객사와 인물은 모두 가상입니다</footer>
 
+<script src="/assets/site.js"></script>
 <script>
 /* 팀 랩업과 같은 Apps Script 웹 앱 주소(wrapup/index.html의 API와 같게). 비우면 시안 데이터로 보입니다. */
 const API = 'https://script.google.com/macros/s/AKfycbyrxVyzISqUUpjY7_qi-2BydIHM7CITsTpDh6emj7_KZqivRij13xhCACehnlScAtS0DA/exec';
@@ -151,13 +166,24 @@ const md = d => { const [y,m,dd] = d.split('-').map(Number); return `${m}/${dd} 
 const kst = () => new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
 const dayDiff = (a,b) => Math.round((Date.parse(b)-Date.parse(a))/864e5);
 
-function fileList(arr){
-  if (!arr.length) return '<li class="empty">올라온 자료가 없습니다.</li>';
-  return arr.map(f => `<li><span class="ext ${esc(f.type)}">${esc(f.type||'link')}</span><span><a href="${esc(safe(f.url))}" target="_blank" rel="noopener">${esc(f.title)}</a>${f.note?`<small>${esc(f.note)}</small>`:''}</span></li>`).join('');
+let D0 = null, ADMIN = null, ACODE = '';
+const isAdmin = () => !!ADMIN;
+
+function fileList(arr, date){
+  const edit = isAdmin() && date;
+  const items = arr.filter(f => isAdmin() || !f.missing).map(f => {
+    const lock = f.locked && !isAdmin();
+    const name = lock || !f.url ? `<b>${esc(f.title)}</b>` : `<a href="${esc(safe(f.url))}" target="_blank" rel="noopener">${esc(f.title)}</a>`;
+    const when = f.locked ? `<span class="when">🔒 ${f.date==='공통'?'':md(f.date)+'에 열려요'}</span>` : (f.missing ? '<span class="when">링크 없음</span>' : '');
+    return `<li class="${lock?'lock':''}"><span class="ext ${esc(f.type)}">${esc(f.type||'link')}</span><span>${name}${when}${f.note?`<small>${esc(f.note)}</small>`:''}</span>${isAdmin()?`<button class="ed" data-edit="${esc(f.id)}" title="고치기">✎</button>`:''}</li>`;
+  });
+  if (edit) items.push(`<li><button class="ed" style="margin-left:0" data-add="${esc(date)}">＋ 자료 링크 넣기</button></li>`);
+  return items.length ? items.join('') : '<li class="empty">올라온 자료가 없습니다.</li>';
 }
 
 function render(D){
-  const today = D.today || kst(), days = D.days, mats = D.materials || [];
+  D0 = D;
+  const today = D.today || kst(), days = D.days, mats = (ADMIN ? ADMIN.materials : D.materials) || [];
   if (D.notice) { $('notice').textContent = D.notice; $('notice').hidden = false; }
   const cur = days.find(d => d.date === today), next = days.find(d => d.date > today), first = days[0], last = days[days.length-1];
   const focus = cur || next;
@@ -173,7 +199,6 @@ function render(D){
   } else if (next) {
     $('heroH').innerHTML = `오늘은 프로젝트 수업이 없는 날<br><em>다음: ${esc(md(next.date))} ${esc(next.title)}</em>`;
   }
-  // 오늘의 흐름
   if (focus) {
     $('flowTitle').textContent = cur ? '오늘의 흐름' : `다음 수업 · ${md(focus.date)}`;
     const gate = /G\d|Gate/.test(focus.title);
@@ -183,30 +208,116 @@ function render(D){
       <li><time>낮</time><span>${esc(focus.title)}<small>오른쪽 자료를 받아 작업합니다${gate?' · 오늘은 <b>Gate</b>가 있습니다 → <a href="gate/">Gate Agent</a>':''}</small></span></li>
       <li><time>17:40</time><span><a href="wrapup/">Wrap-up</a> · 20분<small>완료 기준 체크 · 판단 기준 1줄 · 팀 진행 상황</small></span></li>`;
   } else $('flow').innerHTML = '<li class="empty">남은 일정이 없습니다.</li>';
-  $('todayFiles').innerHTML = fileList(focus ? mats.filter(m => m.date === focus.date) : []);
-  $('commonFiles').innerHTML = fileList(mats.filter(m => m.date === '공통'));
-  // 전체 일정
+  $('todayFiles').innerHTML = fileList(focus ? mats.filter(m => m.date === focus.date) : [], focus && focus.date);
+  $('commonFiles').innerHTML = fileList(mats.filter(m => m.date === '공통'), '공통');
   const phaseBox = (ph, el, name, sub) => {
     const list = days.filter(d => d.phase === ph);
     $(el).innerHTML = `<h3>${name} <small>${sub}</small></h3>` + list.map(d => {
-      const fs = mats.filter(m => m.date === d.date);
-      return `<details class="d ${d.date<today?'past':''} ${d.date===(focus&&focus.date)?'now':''}" ${d.date===(focus&&focus.date)?'open':''}>
-        <summary><b>${md(d.date)}</b><span>${esc(d.title)}${d.date===today?'<span class="tag">오늘</span>':''}</span><span class="cnt">${fs.length?'자료 '+fs.length:''}</span></summary>
-        <ul class="files">${fileList(fs)}</ul></details>`;
+      const fs = mats.filter(m => m.date === d.date && (isAdmin() || !m.missing));
+      const openIt = d.date===(focus&&focus.date) || (isAdmin() && openDays.has(d.date));
+      return `<details class="d ${d.date<today?'past':''} ${d.date===(focus&&focus.date)?'now':''}" data-day="${d.date}" ${openIt?'open':''}>
+        <summary><b>${md(d.date)}</b><span>${esc(d.title)}${d.date===today?'<span class="tag">오늘</span>':''}</span><span class="cnt">${fs.length?(d.date>today?'🔒 ':'')+'자료 '+fs.length:''}</span></summary>
+        <ul class="files">${fileList(fs, d.date)}</ul></details>`;
     }).join('');
   };
   phaseBox('P4','p4','PHASE 4','수습 프로젝트 · 개인');
   phaseBox('P6','p6','PHASE 6','팀 프로젝트');
   $('teams').innerHTML = D.teams.map((t,i) => `<div class="team" style="--c:${TEAM_COLOR[i%4]}"><b>${esc(t.team)}</b><span>${esc(t.client)}</span></div>`).join('');
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = e => { e.preventDefault(); const m = ADMIN.materials.find(x => x.id === b.dataset.edit); matDialog(m); });
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = e => { e.preventDefault(); matDialog({date:b.dataset.add, type:'docx'}); });
+  document.querySelectorAll('details.d').forEach(d => d.addEventListener('toggle', () => { if (d.open) openDays.add(d.dataset.day); else openDays.delete(d.dataset.day); }));
+}
+const openDays = new Set();
+
+/* ---------- 연습 모드 서버 ---------- */
+const MK = 'bg-demo-materials';
+function demoMats(){
+  let m = null; try { m = JSON.parse(localStorage.getItem(MK) || 'null'); } catch(e) {}
+  if (!m) { m = DEMO.materials.map((x,i) => ({...x, id:'M'+i, url:'https://example.com/'+i})); localStorage.setItem(MK, JSON.stringify(m)); }
+  const today = kst();
+  return m.map(x => ({...x, locked: x.date !== '공통' && x.date > today}));
+}
+async function api(body){
+  if (API) { const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)}); return r.json(); }
+  if (body.admin !== 'demo-admin') return {ok:false, error:'강사 코드가 맞지 않습니다.'};
+  let m = JSON.parse(localStorage.getItem(MK) || '[]');
+  const codes = JSON.parse(localStorage.getItem('bg-demo-codes') || 'null') || {'1팀':['team1-code',true],'2팀':['team2-code',true],'3팀':['team3-code',true],'4팀':['team4-code',true]};
+  if (body.action === 'hubAdmin') return {ok:true, materials:demoMats(), teamCodes:Object.keys(codes).map(t => ({team:t, client:DEMO.teams.find(x=>x.team===t).client, code:codes[t][0], mustChange:codes[t][1], slack:false}))};
+  if (body.action === 'materialSave') { const x = body.material; if (!/^https:\/\//.test(x.url||'')) return {ok:false,error:'링크는 https:// 로 시작해야 합니다(구글 드라이브 링크).'}; if (!x.title) return {ok:false,error:'제목을 적어 주세요.'}; if (x.id) m = m.map(y => y.id===x.id ? {...x} : y); else m.push({...x, id:'M'+Date.now()}); localStorage.setItem(MK, JSON.stringify(m)); return {ok:true}; }
+  if (body.action === 'materialDelete') { localStorage.setItem(MK, JSON.stringify(m.filter(y => y.id !== body.id))); return {ok:true}; }
+  if (body.action === 'setTeamCode') { codes[body.team] = [body.newCode, !!body.mustChange]; localStorage.setItem('bg-demo-codes', JSON.stringify(codes)); return {ok:true}; }
+  return {ok:false, error:'알 수 없는 요청입니다.'};
 }
 
+/* ---------- Admin (자료 · 팀코드) ---------- */
+function drawAdminBar(){
+  const el = $('adminArea');
+  if (location.hash !== '#admin' && !ADMIN) { el.hidden = true; return; }
+  el.hidden = false;
+  if (!ADMIN) {
+    el.innerHTML = `<div class="adminbar"><b>과정 홈 Admin</b><input id="hcode" type="password" placeholder="강사 코드" autocomplete="off"><button id="hgo">열기</button><span class="empty" id="hmsg"></span></div>`;
+    $('hgo').onclick = async () => {
+      ACODE = $('hcode').value.trim();
+      const r = await api({action:'hubAdmin', admin:ACODE});
+      if (!r.ok) { $('hmsg').textContent = r.error; return; }
+      sessionStorage.setItem('bg-hub-admin', ACODE); ADMIN = r; drawAdminBar(); render(D0);
+    };
+    const saved = sessionStorage.getItem('bg-hub-admin'); if (saved) { $('hcode').value = saved; $('hgo').click(); }
+    return;
+  }
+  el.innerHTML = `<div class="adminbar"><b>Admin 모드</b><span class="empty">날짜마다 ✎ 로 고치고 ＋ 로 자료 링크를 넣습니다. 학습자에게는 그날이 되어야 링크가 열립니다(🔒).</span><button class="ghost" id="hout">Admin 닫기</button></div>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">팀코드 관리 (랩업 · Gate · 모의 신고 공통)</summary>
+    <table class="codes"><tr><th>팀</th><th>고객사</th><th>지금 코드</th><th>상태</th><th>바꾸기</th></tr>${ADMIN.teamCodes.map(t => `<tr><td>${esc(t.team)}</td><td>${esc(t.client)}</td><td><code>${esc(t.code)}</code></td><td>${t.mustChange?'첫 입장 때 바꾸기':'팀이 정함'}${t.slack?' · 슬랙 연결':''}</td>
+      <td><input data-tc="${esc(t.team)}" placeholder="새 코드"> <label style="font-size:13px"><input type="checkbox" data-tm="${esc(t.team)}" checked> 첫 입장 때 다시 바꾸게</label> <button class="ed" data-ts="${esc(t.team)}">저장</button></td></tr>`).join('')}</table>
+    <p class="empty" style="font-size:13px">팀이 코드를 잊었을 때 여기서 새 코드를 넣어 주세요.</p></details>`;
+  $('hout').onclick = () => { sessionStorage.removeItem('bg-hub-admin'); location.replace(location.pathname); };
+  el.querySelectorAll('[data-ts]').forEach(b => b.onclick = async () => {
+    const t = b.dataset.ts, v = el.querySelector(`[data-tc="${t}"]`).value.trim(), mc = el.querySelector(`[data-tm="${t}"]`).checked;
+    if (!v) { b.textContent = '코드를 넣어 주세요'; return; }
+    const r = await api({action:'setTeamCode', admin:ACODE, team:t, newCode:v, mustChange:mc});
+    if (!r.ok) { b.textContent = r.error; return; }
+    await reloadAdmin();
+  });
+}
+async function reloadAdmin(){ const r = await api({action:'hubAdmin', admin:ACODE}); if (r.ok) { ADMIN = r; drawAdminBar(); render(D0); } }
+function matDialog(m){
+  const dates = [['공통','공통 (늘 쓰는 자료)'], ...D0.days.map(d => [d.date, `${md(d.date)} ${d.title}`])];
+  const w = document.createElement('div'); w.className = 'mdl';
+  w.innerHTML = `<div class="card"><h3 style="margin:0">${m.id?'자료 고치기':'자료 링크 넣기'}</h3>
+    <label>날짜</label><select data-k="date">${dates.map(([v,t]) => `<option value="${v}" ${v===m.date?'selected':''}>${esc(t)}</option>`).join('')}</select>
+    <label>제목</label><input data-k="title" value="${esc(m.title||'')}" placeholder="예: D1 학습자 워크북">
+    <label>형식</label><select data-k="type">${['docx','xlsx','pptx','pdf','폴더','link'].map(t => `<option ${t===m.type?'selected':''}>${t}</option>`).join('')}</select>
+    <label>링크 <small style="font-weight:400">구글 드라이브 10.학습자자료의 공유 링크 (강사용 자료는 넣지 않습니다)</small></label><input data-k="url" value="${esc(m.url||'')}" placeholder="https://drive.google.com/...">
+    <label>메모 (선택)</label><input data-k="note" value="${esc(m.note||'')}">
+    <div class="err" data-k="err"></div>
+    <div class="row">${m.id?'<button class="ghost" data-k="del" style="margin-right:auto">지우기</button>':''}<button class="ghost" data-k="no">취소</button><button data-k="ok">저장</button></div></div>`;
+  document.body.appendChild(w);
+  const q = k => w.querySelector(`[data-k="${k}"]`);
+  q('no').onclick = () => w.remove();
+  if (q('del')) q('del').onclick = async () => { const r = await api({action:'materialDelete', admin:ACODE, id:m.id}); if (!r.ok) { q('err').textContent = r.error; return; } w.remove(); await reloadAdmin(); };
+  q('ok').onclick = async () => {
+    const x = {id:m.id, date:q('date').value, title:q('title').value.trim(), type:q('type').value, url:q('url').value.trim(), note:q('note').value.trim()};
+    q('ok').disabled = true; q('err').textContent = '저장 중…';
+    const r = await api({action:'materialSave', admin:ACODE, material:x});
+    q('ok').disabled = false;
+    if (!r.ok) { q('err').textContent = r.error; return; }
+    openDays.add(x.date); w.remove(); await reloadAdmin();
+  };
+}
+window.addEventListener('hashchange', drawAdminBar);
+
 (async function(){
-  if (!API) { $('mock').hidden = false; render(DEMO); return; }
-  try {
-    const r = await (await fetch(API + '?action=config')).json();
-    if (!r.ok) throw new Error(r.error);
-    render({...DEMO, ...r, days: r.days && r.days.length ? r.days : DEMO.days});
-  } catch(e) { render(DEMO); }
+  BG.menu();
+  let D = DEMO;
+  if (!API) { $('mock').hidden = false; D = {...DEMO, materials: demoMats().map(x => x.locked ? {...x, url: undefined} : x)}; }
+  else {
+    try {
+      const r = await (await fetch(API + '?action=config')).json();
+      if (!r.ok) throw new Error(r.error);
+      D = {...DEMO, ...r, days: r.days && r.days.length ? r.days : DEMO.days};
+    } catch(e) {}
+  }
+  render(D); drawAdminBar();
 })();
 </script>
 </body></html>

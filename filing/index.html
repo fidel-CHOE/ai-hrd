@@ -106,6 +106,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </main>
 <footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · <a href="../">과정 홈</a> · <a href="../clients/">고객사 소개</a></footer>
 
+<script src="/assets/site.js"></script>
 <script>
 /* Apps Script 웹 앱 주소. 비워 두면 이 브라우저 안에서만 도는 연습 모드로 동작합니다. */
 const API = 'https://script.google.com/macros/s/AKfycbxTY_2s3ACGgTmHqZOgdHm_41oUaIVoZxMzl8aXUlD150T3cWm0r_rK2EgkiKROwwzI/exec';
@@ -154,6 +155,9 @@ function show(){
 }
 document.querySelectorAll('.top a').forEach(a=>a.onclick=()=>{location.hash=a.dataset.tab});
 addEventListener('hashchange', show); show();
+BG.menu();
+(function(){const L=BG.getLogin();if(L&&L.code){$('#code').value=L.code;$('#code2').value=L.code}})();
+window.addEventListener('bg-code-changed',e=>{$('#code').value=e.detail.code;$('#code2').value=e.detail.code});
 
 /* ---------- 연습 모드(브라우저 저장) — Apps Script의 Code.gs와 같은 규칙 ---------- */
 const Mock = (()=>{
@@ -186,12 +190,12 @@ const Mock = (()=>{
   return {
     get(p){
       if(p.action==='config')return{ok:true,config:cfg};
-      if(p.action==='list'){const tm=teams[p.code];if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};return{ok:true,team:tm,filings:load().filter(f=>f.team===tm).reverse()}}
+      if(p.action==='list'){const tm=(BG.demoTeamByCode(p.code)||{}).team;if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};return{ok:true,team:tm,filings:load().filter(f=>f.team===tm).reverse()}}
       if(p.action==='review-list'){if(p.code!==IC)return{ok:false,error:'강사 코드가 맞지 않습니다. (연습 모드: demo-instructor)'};return{ok:true,filings:load().reverse()}}
     },
     post(b){
       const all=load();
-      if(b.action==='submit'){const tm=teams[b.code];if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};
+      if(b.action==='submit'){const tm=(BG.demoTeamByCode(b.code)||{}).team;if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};
         const d=b.data||{},need={START:['RECOG'],CHANGE:['RECOG','START'],DONE:['START']}[b.type];
         let rel=null;if(need){const pv=all.find(f=>f.team===tm&&f.id===String(d.refId||'').trim());if(pv&&need.includes(pv.typeKey)&&pv.status==='승인')rel=pv}
         const notes=check(b.type,d,cfg,rel),n=new Date(),id=`${b.type}-${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(all.length+1).padStart(3,'0')}`;
@@ -245,7 +249,8 @@ function setType(k){
 setType('RECOG');
 $('#form').onsubmit=async e=>{
   e.preventDefault();
-  const code=$('#code').value.trim(); if(!code){$('#result').innerHTML='<div class="msg err">팀코드를 넣어 주세요.</div>';return}
+  let code=$('#code').value.trim(); if(!code){$('#result').innerHTML='<div class="msg err">팀코드를 넣어 주세요.</div>';return}
+  const a=await BG.ensure(code).catch(()=>null); if(a&&a.ok){code=a.code;$('#code').value=code;BG.setLogin(Object.assign(BG.getLogin()||{},{code,team:a.team}))}
   const fd=new FormData($('#form')),data={};
   F[curType].forEach(([k,,t])=>{data[k]=t.startsWith('checks:')?fd.getAll(k):(fd.get(k)||'').toString().trim()});
   const btn=$('#form button'); btn.disabled=true; btn.textContent='제출 중…';
@@ -263,6 +268,7 @@ function detail(f){return `<details><summary>제출 내용 보기</summary><pre>
 function stCls(s){return 'st '+String(s).split(' ')[0]}
 
 $('#loadMine').onclick=async()=>{
+  const a=await BG.ensure($('#code2').value.trim()).catch(()=>null); if(a&&a.ok)$('#code2').value=a.code;
   const r=await apiGet({action:'list',code:$('#code2').value.trim()});
   if(!r.ok){$('#mineList').innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
   $('#mineList').innerHTML=`<p class="sub">${esc(r.team)} · ${r.filings.length}건</p>`+(r.filings.length?`<table><tr><th>신고번호</th><th>종류 · 과정</th><th>상태</th><th>자동 점검 · 강사 의견</th></tr>`+

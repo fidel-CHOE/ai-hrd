@@ -74,9 +74,9 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <div class="box warm" id="hint"></div>
 
 <div class="row">
-<div><label>입장 코드 <small>(강사가 슬랙에 올린 코드)</small></label><input id="code" autocomplete="off"></div>
+<div><label>팀코드 <small>(랩업 · 모의 신고와 같은 코드)</small></label><input id="code" autocomplete="off"></div>
 <div><label>팀</label><select id="team"><option value="">고르세요</option><option>1팀</option><option>2팀</option><option>3팀</option><option>4팀</option></select></div>
-<div><label>이름</label><input id="name" autocomplete="name" maxlength="20"></div>
+<div><label>이름</label><input id="name" autocomplete="name" maxlength="20" list="names"><datalist id="names"></datalist></div>
 </div>
 
 <label>산출물 붙여 넣기</label>
@@ -99,6 +99,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </main>
 <footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · 올린 산출물은 강사가 수업 개선을 위해 봅니다. 개인정보는 넣지 마세요.</footer>
 
+<script src="/assets/site.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
@@ -122,6 +123,18 @@ function drawGates(){
 $('#gates').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; gate = b.dataset.g; drawGates(); };
 
 ['code','team','name'].forEach(id => { const v = localStorage.getItem('gate-'+id); if (v) $('#'+id).value = v; });
+/* 공통 팀코드: 랩업에서 들어온 정보가 있으면 채우고, 코드를 넣으면 팀·이름 목록을 채웁니다. */
+BG.menu();
+(function(){ const L = BG.getLogin(); if (L) { if (L.code) $('#code').value = L.code; if (L.team) $('#team').value = L.team; if (L.name) $('#name').value = L.name; } })();
+async function fillTeam(){
+  const code = $('#code').value.trim(); if (!code) return null;
+  const a = await BG.auth(code).catch(() => null);
+  if (a && a.ok) { $('#team').value = a.team; $('#names').innerHTML = (a.members||[]).map(m => `<option value="${esc(m)}">`).join(''); }
+  return a;
+}
+$('#code').addEventListener('change', fillTeam);
+window.addEventListener('bg-code-changed', e => { $('#code').value = e.detail.code; });
+if ($('#code').value) fillTeam();
 
 /* ---------- 파일 ---------- */
 const drop = $('#drop'), picker = $('#file');
@@ -156,6 +169,8 @@ $('#files').onclick = e => { const b = e.target.closest('button'); if (b) { file
 
 /* ---------- 판정 ---------- */
 $('#go').onclick = async () => {
+  const a = await BG.ensure($('#code').value.trim()).catch(() => null);   // 처음이면 팀코드 바꾸기 팝업
+  if (a && a.ok) { $('#code').value = a.code; $('#team').value = a.team; BG.setLogin(Object.assign(BG.getLogin() || {}, {code:a.code, team:a.team, name:$('#name').value.trim() || (BG.getLogin()||{}).name})); }
   const body = {gate, code:$('#code').value.trim(), team:$('#team').value, name:$('#name').value.trim(), text:$('#text').value, files};
   if (!body.team || !body.name) return show('<div class="msg err">팀과 이름을 넣어 주세요.</div>');
   if (!body.text.trim() && !files.length) return show('<div class="msg err">산출물을 붙여 넣거나 파일을 올려 주세요.</div>');
