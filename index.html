@@ -237,7 +237,7 @@ const MK = 'bg-demo-materials';
 function demoMats(){
   let m = null; try { m = JSON.parse(localStorage.getItem(MK) || 'null'); } catch(e) {}
   if (!m) { m = DEMO.materials.map((x,i) => ({...x, id:'M'+i, url:'https://example.com/'+i})); localStorage.setItem(MK, JSON.stringify(m)); }
-  const today = kst();
+  const today = BG.testDate() || kst();
   return m.map(x => ({...x, locked: x.date !== '공통' && x.date > today}));
 }
 async function api(body){
@@ -286,7 +286,7 @@ function drawAdminBar(){
   el.innerHTML = `<div class="adminbar"><b>Admin 모드</b><span class="empty">날짜마다 ✎ 로 고치고 ＋ 로 자료 링크를 넣습니다. 학습자에게는 그날이 되어야 링크가 열립니다(🔒).</span><button class="ghost" id="hout">Admin 닫기</button></div>
     <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">계정 관리 · 비밀번호 초기화 (${acc.filter(a=>a.hasPw).length}/${acc.length}명 설정함)</summary>
     <table class="codes"><tr><th>이름</th><th>팀 · 역할</th><th>비밀번호</th><th>마지막 접속</th><th></th></tr>${acc.map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.team || a.role)}</td><td>${a.hasPw?'설정함':'<span class="empty">아직</span>'}</td><td>${a.last?new Date(a.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):''}</td>
-      <td>${a.hasPw?`<button class="ed" data-reset="${esc(a.name)}" data-staff="${a.role!=='학습자'?1:''}">초기화</button>`:''}</td></tr>`).join('')}</table>
+      <td>${a.hasPw&&a.role!=='테스트'?`<button class="ed" data-reset="${esc(a.name)}" data-staff="${a.role!=='학습자'?1:''}">초기화</button>`:''}</td></tr>`).join('')}</table>
     <p class="empty" style="font-size:13px">초기화하면 그 사람이 다음에 들어올 때 비밀번호를 새로 정합니다. 학습자 이름 · 팀은 시트의 '명단' 탭, 운영진 · 강사는 '운영진' 탭에서 고칩니다.</p></details>`;
   $('hout').onclick = () => location.replace(location.pathname);
   el.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => {
@@ -303,12 +303,83 @@ function drawAdminBar(){
 }
 async function reloadAdmin(){ const r = await api({action:'hubAdmin'}); if (r.ok) { ADMIN = r; drawAdminBar(); render(D0); } }
 const TYPES = ['docx','xlsx','pptx','pdf','폴더','link','기타'];
+
+/* ---------- 구글 드라이브 고르기 창 (Google Picker) ----------
+ * 시트 설정에 PICKER_CLIENT_ID · PICKER_API_KEY · PICKER_APP_ID 가 있으면 켜집니다(README 참고).
+ * 강사가 자기 구글 계정으로 한 번 허락하면, 진짜 드라이브 화면에서 파일을 고릅니다.
+ * 권한은 drive.file: 고른 파일만 이 사이트가 볼 수 있고, 그 파일의 링크 공유도 켤 수 있습니다. */
+const loadJs = src => new Promise((ok, no) => {
+  if (document.querySelector(`script[src="${src}"]`)) { ok(); return; }
+  const x = document.createElement('script'); x.src = src; x.async = true; x.onload = ok; x.onerror = () => no(new Error('구글 스크립트를 불러오지 못했습니다.')); document.head.appendChild(x);
+});
+let pickerLib = null, gTok = null;
+function pickerLoad(){
+  if (!pickerLib) pickerLib = (async () => {
+    await loadJs('https://apis.google.com/js/api.js'); await new Promise(r => gapi.load('picker', r));
+    await loadJs('https://accounts.google.com/gsi/client');
+  })();
+  return pickerLib;
+}
+function googleToken(cfg){
+  return new Promise((ok, no) => {
+    if (gTok && gTok.exp > Date.now()) { ok(gTok.t); return; }
+    const c = google.accounts.oauth2.initTokenClient({client_id: cfg.clientId, scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: r => { if (r.error) { no(new Error(r.error)); return; } gTok = {t: r.access_token, exp: Date.now() + (Number(r.expires_in || 3600) - 60) * 1000}; ok(gTok.t); },
+      error_callback: e => no(new Error(e && e.type === 'popup_closed' ? '구글 로그인 창을 닫았어요.' : '구글 로그인이 막혔어요(팝업 차단을 확인해 주세요).'))});
+    c.requestAccessToken({prompt: ''});
+  });
+}
+const mimeType = (name, mime) => {
+  if (mime === 'application/vnd.google-apps.folder') return '폴더';
+  if (mime === 'application/vnd.google-apps.document') return 'docx';
+  if (mime === 'application/vnd.google-apps.spreadsheet') return 'xlsx';
+  if (mime === 'application/vnd.google-apps.presentation') return 'pptx';
+  const e = String(name || '').split('.').pop().toLowerCase();
+  if (e === 'docx' || e === 'doc') return 'docx';
+  if (['xlsx','xls','csv'].includes(e)) return 'xlsx';
+  if (e === 'pptx' || e === 'ppt') return 'pptx';
+  if (e === 'pdf') return 'pdf';
+  return '기타';
+};
+const stripExt = n => String(n || '').replace(/\.(docx?|xlsx?|pptx?|pdf|hwpx?|csv|txt|zip|png|jpe?g)$/i, '');
+async function gdrive(tok, path, opt){
+  const r = await fetch('https://www.googleapis.com/drive/v3/' + path, Object.assign({headers: {Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json'}}, opt || {}));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || ('드라이브 응답 ' + r.status));
+  return j;
+}
+/** 진짜 드라이브 화면을 띄우고, 고른 파일을 {id,name,title,type,url,shared,share()} 로 돌려줍니다. 취소하면 null */
+async function openPicker(cfg){
+  await pickerLoad();
+  const tok = await googleToken(cfg);
+  const P = google.picker;
+  const f = await new Promise(ok => {
+    const mine = new P.DocsView(P.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true).setMode(P.DocsViewMode.LIST);
+    if (cfg.folder) mine.setParent(cfg.folder);
+    if (mine.setLabel) mine.setLabel('학습자 자료');
+    const all = new P.DocsView(P.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true).setMode(P.DocsViewMode.LIST).setParent('root');
+    if (all.setLabel) all.setLabel('내 드라이브');
+    const recent = new P.DocsView(P.ViewId.RECENTLY_PICKED);
+    new P.PickerBuilder().setOAuthToken(tok).setDeveloperKey(cfg.apiKey).setAppId(cfg.appId).setLocale('ko')
+      .setTitle('학습자 자료 고르기 (강사용 자료는 고르지 않습니다)').addView(mine).addView(all).addView(recent)
+      .setCallback(d => { if (d.action === P.Action.PICKED) ok(d.docs[0]); else if (d.action === P.Action.CANCEL) ok(null); })
+      .build().setVisible(true);
+  });
+  if (!f) return null;
+  const type = mimeType(f.name, f.mimeType);
+  const url = type === '폴더' ? `https://drive.google.com/drive/folders/${f.id}` : (f.url || `https://drive.google.com/file/d/${f.id}/view`);
+  let shared = false;
+  try { const m = await gdrive(tok, `files/${f.id}?fields=permissions(type,role)&supportsAllDrives=true`); shared = (m.permissions || []).some(p => p.type === 'anyone'); } catch(e) {}
+  return {id: f.id, name: f.name, title: stripExt(f.name), type, url, shared,
+    share: async () => { await gdrive(tok, `files/${f.id}/permissions?supportsAllDrives=true`, {method: 'POST', body: JSON.stringify({type: 'anyone', role: 'reader'})}); return true; }};
+}
 function matDialog(m){
   const dates = [['공통','공통 (늘 쓰는 자료)'], ...D0.days.map(d => [d.date, `${md(d.date)} ${d.title}`])];
   const w = document.createElement('div'); w.className = 'mdl';
   w.innerHTML = `<div class="card"><h3 style="margin:0">${m.id?'자료 고치기':'자료 링크 넣기'}</h3>
     <label>링크 <small style="font-weight:400">구글 드라이브 10.학습자자료의 파일 (강사용 자료는 넣지 않습니다)</small></label>
     <div style="display:flex;gap:6px"><input data-k="url" value="${esc(m.url||'')}" placeholder="https://drive.google.com/..." style="flex:1"><button class="ghost" data-k="browse" type="button">📁 드라이브에서 고르기</button></div>
+    ${ADMIN && ADMIN.picker ? '<div style="font-size:12.5px;margin-top:4px"><a href="#" data-k="simple">간단 목록으로 보기</a></div>' : ''}
     <div data-k="drive" hidden class="drive"></div>
     <div class="empty" data-k="share" style="font-size:13px;margin-top:4px"></div>
     <label>제목</label><input data-k="title" value="${esc(m.title||'')}" placeholder="파일을 고르면 파일 이름이 들어갑니다">
@@ -324,7 +395,9 @@ function matDialog(m){
   const setShare = f => {
     if (!f) { q('share').innerHTML = ''; return; }
     q('share').innerHTML = f.shared ? '✓ 링크가 있는 사람은 볼 수 있어요.' : `⚠ 이 파일은 아직 학습자가 열 수 없어요. <button class="ghost" data-k="doShare" type="button" style="padding:2px 8px;font-size:12.5px">링크 공유 켜기(보기만)</button>`;
-    if (q('doShare')) q('doShare').onclick = async () => { const r = await api({action:'driveShare', id:f.id || f.url}); if (r.ok) { f.shared = true; setShare(f); } else q('share').textContent = r.error; };
+    if (q('doShare')) q('doShare').onclick = async () => {
+      if (f.share) { try { await f.share(); f.shared = true; setShare(f); } catch(e) { q('share').textContent = '공유를 켜지 못했습니다: ' + e.message; } return; }
+      const r = await api({action:'driveShare', id:f.id || f.url}); if (r.ok) { f.shared = true; setShare(f); } else q('share').textContent = r.error; };
   };
   const pick = f => {
     picked = f; q('url').value = f.url;
@@ -347,7 +420,15 @@ function matDialog(m){
     if (box.querySelector('[data-up]')) box.querySelector('[data-up]').onclick = () => browse(box.querySelector('[data-up]').dataset.up);
     box.querySelector('[data-close]').onclick = () => { box.hidden = true; };
   };
-  q('browse').onclick = () => browse('');
+  const pk = ADMIN && ADMIN.picker;
+  if (pk) pickerLoad().catch(() => {});
+  q('browse').onclick = async () => {
+    if (!pk) { browse(''); return; }
+    q('share').textContent = '구글 드라이브를 여는 중…';
+    try { const f = await openPicker(pk); q('share').textContent = ''; if (f) pick(f); }
+    catch(e) { q('share').innerHTML = `${esc(e.message)} <a href="#" data-k="simple2">간단 목록으로 보기</a>`; q('simple2').onclick = ev => { ev.preventDefault(); browse(''); }; }
+  };
+  if (q('simple')) q('simple').onclick = e => { e.preventDefault(); browse(''); };
   q('url').addEventListener('change', async () => {
     const u = q('url').value.trim(); if (!/drive\.google\.com|docs\.google\.com/.test(u)) { setShare(null); return; }
     const r = await api({action:'driveInfo', url:u}); if (r.ok) pick(Object.assign(r, {url:u}));
@@ -368,12 +449,14 @@ window.addEventListener('hashchange', drawAdminBar);
 window.addEventListener('bg-login', () => { ADMIN = null; drawAdminBar(); render(D0); });
 
 (async function(){
-  BG.menu();
+  window.BG_DAYS = DEMO.days; BG.menu();
   let D = DEMO;
-  if (!API) { $('mock').hidden = false; D = {...DEMO, materials: demoMats().map(x => x.locked ? {...x, url: undefined} : x)}; }
+  const L0 = BG.getLogin(), td = BG.testDate();
+  if (!API) { $('mock').hidden = false; D = {...DEMO, materials: demoMats().map(x => x.locked ? {...x, url: undefined} : x)}; if (td) D.today = td; }
   else {
     try {
-      const r = await (await fetch(API + '?action=config')).json();
+      /* 테스트 계정은 고른 날짜 기준으로 받습니다 */
+      const r = L0 && L0.test ? await api({action:'hub', asDate: td}) : await (await fetch(API + '?action=config')).json();
       if (!r.ok) throw new Error(r.error);
       D = {...DEMO, ...r, days: r.days && r.days.length ? r.days : DEMO.days};
     } catch(e) {}

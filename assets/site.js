@@ -15,7 +15,7 @@
     { t: '모의 훈련신고 센터', h: '/filing/', kids: [['안내', '/filing/#guide'], ['신고하기', '/filing/#new'], ['우리 팀 현황', '/filing/#mine']] },
     { t: '고객사 소개', h: '/clients/' },
     { sep: '내 계정', who: 'in' },
-    { t: '비밀번호 바꾸기', act: 'pw', who: 'in' },
+    { t: '비밀번호 바꾸기', act: 'pw', who: 'real' },
     { t: '나가기 (로그아웃)', act: 'logout', who: 'in' },
     { t: '로그인', act: 'login', who: 'out' },
     { sep: '운영진 · 강사', who: 'staff' },
@@ -50,14 +50,24 @@
 .bg-modal button.ghost{background:light-dark(#eef1fb,#232a4d);color:inherit}
 .bg-modal .err{color:light-dark(#b42318,#ff8a80);font-size:14px;margin-top:8px;min-height:1em}
 .bg-me{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:light-dark(#eef1fb,#232a4d);border-radius:10px;padding:9px 14px;margin:10px 0;font-size:14.5px}
-.bg-me button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;background:#1E2761;color:#fff}`;
+.bg-me button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;background:#1E2761;color:#fff}
+.bg-test{position:sticky;top:0;z-index:30;display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;background:#FFF4CC;color:#4a3b00;border-bottom:1px solid #e9d27a;padding:7px 16px;font-family:Pretendard,"맑은 고딕",sans-serif;font-size:14px}
+.bg-test label{display:flex;gap:6px;align-items:center;font-weight:600}
+.bg-test select{font:inherit;font-size:13.5px;padding:3px 6px;border:1px solid #d9c36a;border-radius:6px;background:#fff;color:#2b2300}
+.bg-test button{font:inherit;font-size:13px;font-weight:600;border:1px solid #d9c36a;border-radius:7px;padding:3px 10px;cursor:pointer;background:#fff;color:#4a3b00}
+.bg-test .m{font-size:13px;opacity:.85}`;
 
   /* ---------- 저장 ---------- */
   const getLogin = () => {
     try { const L = JSON.parse(localStorage.getItem(LOGIN) || 'null'); return L && L.token ? L : null; } catch (e) { return null; }
   };
   const setLogin = v => { if (v) localStorage.setItem(LOGIN, JSON.stringify(v)); else localStorage.removeItem(LOGIN); };
-  const keep = r => ({ token: r.token, name: r.name, kind: r.kind, role: r.role, team: r.team || '', client: r.client || '', teamCode: r.teamCode || '' });
+  const keep = r => ({ token: r.token, name: r.name, kind: r.kind, role: r.role, team: r.team || '', client: r.client || '', teamCode: r.teamCode || '', test: !!r.test });
+
+  /* ---------- 테스트 계정: 날짜 바꿔 보기 ---------- */
+  const TD = 'bg-test-date';
+  /** 테스트 계정으로 들어와 있고 날짜를 골랐으면 그 날짜(YYYY-MM-DD), 아니면 '' */
+  const testDate = () => { const L = getLogin(); return L && L.test ? (localStorage.getItem(TD) || '') : ''; };
 
   /* ---------- 연습 모드 계정 (AUTH가 비어 있을 때) ---------- */
   const DK = 'bg-demo-accounts';
@@ -69,18 +79,18 @@
       ['1팀', '2팀', '3팀', '4팀'].forEach(t => ['가', '나', '다', '라'].forEach(x => { d[`${t.replace('팀', '')}팀 학습자${x}`] = { kind: 'learner', role: '학습자', team: t, pw: '' }; }));
       d['운영진A'] = { kind: 'staff', role: '운영진', pw: '', first: 'demo-staff' };
       d['강사'] = { kind: 'admin', role: '강사', pw: '', first: 'demo-admin' };
-      localStorage.setItem(DK, JSON.stringify(d));
     }
+    if (!d['테스트']) { d['테스트'] = { kind: 'learner', role: '테스트', team: '1팀', pw: 'test', test: true }; localStorage.setItem(DK, JSON.stringify(d)); }
     return d;
   }
   const demoSave = d => localStorage.setItem(DK, JSON.stringify(d));
   const demoProfile = (n, a) => Object.assign({ ok: true, name: n, kind: a.kind, role: a.role, token: 'demo:' + n },
-    a.kind === 'learner' ? { team: a.team, client: CLIENTS[a.team], teamCode: 'demo-' + a.team } : {});
+    a.kind === 'learner' ? { team: a.team, client: CLIENTS[a.team], teamCode: 'demo-' + a.team } : {}, a.test ? { test: true } : {});
   function demoWho(token) {
     const n = String(token || '').replace(/^demo:/, ''), a = demoAccounts()[n];
     return a && a.pw ? Object.assign({ name: n }, a) : null;
   }
-  function demoMembers(team) { const d = demoAccounts(); return Object.keys(d).filter(n => d[n].team === team); }
+  function demoMembers(team) { const d = demoAccounts(); return Object.keys(d).filter(n => d[n].team === team && !d[n].test); }
   function demoAuth(b) {
     const d = demoAccounts();
     if (b.action === 'login') {
@@ -101,6 +111,22 @@
       if (w.pw !== String(b.pw || '')) return { ok: false, error: '지금 비밀번호가 맞지 않습니다.' };
       if (String(b.newPw || '').length < 4) return { ok: false, error: '비밀번호는 4~40자로 정해 주세요.' };
       d[w.name].pw = String(b.newPw); demoSave(d); return demoProfile(w.name, d[w.name]);
+    }
+    if (b.action === 'testSet') {
+      if (!w || !w.test) return { ok: false, error: '테스트 계정만 쓸 수 있습니다.' };
+      if (!CLIENTS[b.team]) return { ok: false, error: '팀을 찾지 못했습니다.' };
+      d[w.name].team = b.team; demoSave(d); return demoProfile(w.name, d[w.name]);
+    }
+    if (b.action === 'testClear') {
+      if (!w || !w.test) return { ok: false, error: '테스트 계정만 쓸 수 있습니다.' };
+      let n = 0; const k = 'baeumgyeol-wrapup-demo';
+      try {
+        const db = JSON.parse(localStorage.getItem(k) || '{}');
+        ['entries', 'decisions', 'comments'].forEach(x => { const a = db[x] || []; db[x] = a.filter(e => (e.name || e.by) !== w.name); n += a.length - db[x].length; });
+        const t = db.teamDays || []; db.teamDays = t.filter(e => !(e.firstBy === w.name && e.by === w.name)); n += t.length - db.teamDays.length;
+        localStorage.setItem(k, JSON.stringify(db));
+      } catch (e) {}
+      return { ok: true, removed: n };
     }
     return { ok: false, error: '알 수 없는 요청입니다.' };
   }
@@ -205,7 +231,7 @@
   }
   /** 서버가 '다시 로그인'이라고 하면 로그인을 지웁니다. */
   function expired() { setLogin(null); }
-  function logout() { setLogin(null); localStorage.removeItem('baeumgyeol-wrapup-login'); location.reload(); }
+  function logout() { setLogin(null); localStorage.removeItem(TD); localStorage.removeItem('baeumgyeol-wrapup-login'); location.reload(); }
 
   /** 페이지 안의 "○○님으로 들어와 있어요" 줄. el 안에 그립니다. */
   function meLine(el, opt) {
@@ -223,6 +249,46 @@
     window.addEventListener('bg-login', draw); draw();
   }
 
+  /* ---------- 테스트 모드 띠 ---------- */
+  const WK = '일월화수목금토';
+  const md = d => { const [y, m, dd] = d.split('-').map(Number); return `${m}/${dd} (${WK[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]})`; };
+  async function testInfo() {
+    let c = null; try { c = JSON.parse(sessionStorage.getItem('bg-test-info') || 'null'); } catch (e) {}
+    if (c) return c;
+    if (AUTH) { try { const r = await (await fetch(AUTH + '?action=config')).json(); if (r.ok) c = { days: r.days || [], teams: (r.teams || []).map(t => t.team) }; } catch (e) {} }
+    if (!c) c = { days: (window.BG_DAYS || []).map(d => Array.isArray(d) ? { date: d[0], title: d[2] } : d), teams: Object.keys(CLIENTS) };
+    if (c.days.length) sessionStorage.setItem('bg-test-info', JSON.stringify(c));
+    return c;
+  }
+  async function testBar() {
+    const old = document.querySelector('.bg-test'); if (old) old.remove();
+    const L = getLogin(); if (!L || !L.test) return;
+    const bar = document.createElement('div'); bar.className = 'bg-test';
+    const top = document.querySelector('.top'); if (top) top.insertAdjacentElement('afterend', bar); else document.body.prepend(bar);
+    bar.innerHTML = '🧪 <b>테스트 모드</b><span class="m">불러오는 중…</span>';
+    const c = await testInfo(), td = testDate();
+    bar.innerHTML = `🧪 <b>테스트 모드</b>
+      <label>날짜 <select data-t="date"><option value="">진짜 오늘</option>${c.days.map(d => `<option value="${esc(d.date)}" ${d.date === td ? 'selected' : ''}>${esc(md(d.date))} ${esc(String(d.title || '').slice(0, 24))}</option>`).join('')}</select></label>
+      <label>팀 <select data-t="team">${c.teams.map(t => `<option ${t === L.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <button type="button" data-t="clear">내 테스트 기록 지우기</button><span class="m" data-t="msg">${td ? '학습자가 ' + esc(md(td)) + '에 보는 화면입니다. 미래 날짜에도 쓸 수 있어요.' : '학습자와 같은 화면입니다.'}</span>`;
+    const q = k => bar.querySelector(`[data-t="${k}"]`);
+    q('date').onchange = () => { if (q('date').value) localStorage.setItem(TD, q('date').value); else localStorage.removeItem(TD); location.reload(); };
+    q('team').onchange = async () => {
+      q('msg').textContent = '팀 바꾸는 중…';
+      const r = await post({ action: 'testSet', token: L.token, team: q('team').value }).catch(e => ({ ok: false, error: String(e) }));
+      if (!r.ok) { q('msg').textContent = r.error; return; }
+      setLogin(keep(r)); location.reload();
+    };
+    q('clear').onclick = async () => {
+      const b = q('clear');
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 지우기 (랩업 기록 · 팀 합의 · 결정 · 코멘트)'; return; }
+      b.disabled = true; q('msg').textContent = '지우는 중…';
+      const r = await post({ action: 'testClear', token: L.token }).catch(e => ({ ok: false, error: String(e) }));
+      if (!r.ok) { b.disabled = false; q('msg').textContent = r.error; return; }
+      q('msg').textContent = `${r.removed}건 지웠어요. 새로 고칩니다…`; setTimeout(() => location.reload(), 900);
+    };
+  }
+
   /* ---------- 햄버거 메뉴 ---------- */
   function menu() {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -237,9 +303,9 @@
       const path = location.pathname.replace(/index\.html$/, '');
       const here = h => { const [p, hs] = h.split('#'); return p === path && (!hs || location.hash === '#' + hs); };
       const L = getLogin(), k = L ? L.kind : '';
-      const see = w => !w || w === 'all' || (w === 'in' && L) || (w === 'out' && !L) || (w === 'learner' && k === 'learner') ||
+      const see = w => !w || w === 'all' || (w === 'in' && L) || (w === 'real' && L && !L.test) || (w === 'out' && !L) || (w === 'learner' && k === 'learner') ||
         (w === 'staff' && (k === 'staff' || k === 'admin')) || (w === 'admin' && k === 'admin');
-      let html = `<button class="x" aria-label="닫기">×</button><div class="who2">${L ? esc(L.name) + ' · ' + esc(L.team ? L.team + ' ' + L.client : L.role) : '㈜배움결 프로젝트'}</div>`;
+      let html = `<button class="x" aria-label="닫기">×</button><div class="who2">${L ? (L.test ? '🧪 ' : '') + esc(L.name) + ' · ' + esc(L.team ? L.team + ' ' + L.client : L.role) : '㈜배움결 프로젝트'}</div>`;
       MENU.filter(it => see(it.who)).forEach(it => {
         if (it.sep) { html += `<div class="sep">${esc(it.sep)}</div>`; return; }
         if (it.act) { html += `<button class="it" data-act="${it.act}">${esc(it.t)}</button>`; return; }
@@ -255,8 +321,9 @@
     btn.onclick = () => { draw(); panel.classList.add('on'); scrim.classList.add('on'); };
     scrim.onclick = close;
     window.addEventListener('bg-login', draw);
+    testBar(); window.addEventListener('bg-login', testBar);
   }
 
   window.BG = { AUTH, post, getLogin, setLogin, loginDialog, pwDialog, require, expired, logout, meLine, menu, esc,
-    demoWho, demoMembers, CLIENTS };
+    demoWho, demoMembers, CLIENTS, testDate };
 })();

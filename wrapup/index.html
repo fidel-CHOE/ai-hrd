@@ -210,7 +210,7 @@ const when = iso => iso ? new Date(iso).toLocaleString('ko-KR',{month:'numeric',
 
 /* ---------- 서버 또는 연습 모드 ---------- */
 async function call(body){
-  body = Object.assign({token: (BG.getLogin()||{}).token}, body);
+  body = Object.assign({token: (BG.getLogin()||{}).token}, BG.testDate() ? {asDate: BG.testDate()} : {}, body);
   const r = API ? await (await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})).json() : demo(body);
   if (r && r.relogin) { BG.expired(); }
   return r;
@@ -220,7 +220,7 @@ function demoDb(){ const d = JSON.parse(localStorage.getItem(DK)||'{}'); return 
 function demo(b){
   const db = demoDb(), put = () => localStorage.setItem(DK, JSON.stringify(db));
   const TEAMS = ['1팀','2팀','3팀','4팀'], CL = BG.CLIENTS;
-  const info = {days:DEFAULT_DAYS, teams:TEAMS.map(t=>({team:t,client:CL[t]})), open:true, today:kstToday(), allowFuture:true};
+  const info = {days:DEFAULT_DAYS, teams:TEAMS.map(t=>({team:t,client:CL[t]})), open:true, today:BG.testDate()||kstToday(), allowFuture:true};
   const w = BG.demoWho(b.token); if (!w) return {ok:false, relogin:true, error:'다시 로그인해 주세요.'};
   const now = new Date().toISOString(), staff = w.kind !== 'learner', T = w.team;
   if (b.action === 'staff') {
@@ -675,7 +675,7 @@ function route(){ const t = location.hash.slice(1); S.tab = ['wrap','board','min
 window.addEventListener('hashchange', route);
 
 (async function init(){
-  BG.menu();
+  window.BG_DAYS = DEFAULT_DAYS; BG.menu();
   $('mock').hidden = !!API;
   const L = BG.getLogin();
   if (L && L.kind === 'learner') { try { await loadTeam(); S.sel = defaultSel(); } catch(e) { $('lmsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } }
