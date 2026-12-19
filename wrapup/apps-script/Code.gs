@@ -201,7 +201,7 @@ function slack_(url, text) {
 function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
-    if (p.action === 'config') return json_(Object.assign({ ok: true }, publicInfo_()));
+    if (p.action === 'config') return json_(Object.assign({ ok: true }, publicInfo_('', true)));
     return json_({ ok: true, service: '배움결 과정 홈 · 팀 랩업' });
   } catch (err) { return json_({ ok: false, error: String(err) }); }
 }
@@ -244,7 +244,8 @@ function teams_() {
     client: String(r[2] || ''), webhook: String(r[4] || '').trim() }));
 }
 function teamOf_(team) { return teams_().find(t => t.team === team) || null; }
-function materials_(withLocked, day) {
+/** anon = 로그인하지 않은 사람: 자료 제목만 보이고 링크는 주지 않습니다. */
+function materials_(withLocked, day, anon) {
   const today = day || today_();
   return rows_(SH.MATERIALS).filter(r => r[1]).map(r => {
     const m = { id: String(r[5] || ''), date: ymd_(r[0]) || '공통', title: String(r[1]), type: String(r[2] || ''), note: String(r[4] || '') };
@@ -252,14 +253,15 @@ function materials_(withLocked, day) {
     const locked = m.date !== '공통' && m.date > today;
     if (!/^https:\/\//.test(url)) m.missing = true;
     else if (locked && !withLocked) m.locked = true;
+    else if (anon) m.needLogin = true;
     else { m.url = url; if (locked) m.locked = true; }
     return m;
   });
 }
 /** day: 테스트 계정이 고른 날짜(없으면 진짜 오늘) */
-function publicInfo_(day) {
+function publicInfo_(day, anon) {
   const c = config_();
-  return { days: days_(), teams: teams_().map(t => ({ team: t.team, client: t.client })), materials: materials_(false, day),
+  return { days: days_(), teams: teams_().map(t => ({ team: t.team, client: t.client })), materials: materials_(false, day, anon),
     notice: c.NOTICE || '', open: c.OPEN !== 'N', today: day || today_(), allowFuture: c.ALLOW_FUTURE === 'Y', testDay: day || '' };
 }
 /** 테스트 계정이면 화면이 보낸 날짜(일정에 있는 날만), 아니면 '' */
@@ -466,7 +468,8 @@ function teamData_(b) {
 
 /** 과정 홈: 테스트 계정이면 고른 날짜 기준으로 자료를 열어 보여 줍니다. 다른 사람은 config와 같습니다. */
 function hubData_(b) {
-  return Object.assign({ ok: true }, publicInfo_(testDay_(who_(b.token), b)));
+  const a = who_(b.token);
+  return Object.assign({ ok: true, loggedIn: !!a }, publicInfo_(testDay_(a, b), !a));
 }
 
 /* ---------- 테스트 계정 ---------- */

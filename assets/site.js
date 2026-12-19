@@ -161,7 +161,7 @@
           <label>새 비밀번호 <small style="font-weight:400">(4자 이상)</small></label><input data-k="n1" type="password" autocomplete="new-password">
           <label>새 비밀번호 한 번 더</label><input data-k="n2" type="password" autocomplete="new-password"></div>
         <div class="err" data-k="err"></div>
-        <div class="row">${opt.forced ? '' : '<button class="ghost" data-k="no">닫기</button>'}<button data-k="ok">들어가기</button></div>`);
+        <div class="row">${opt.forced ? '<a href="/" style="margin-right:auto;align-self:center;font-size:14px;color:inherit">← 과정 홈으로</a>' : '<button class="ghost" data-k="no">닫기</button>'}<button data-k="ok">들어가기</button></div>`);
       q('name').value = opt.name || '';
       q(opt.name ? 'pw' : 'name').focus();
       let setting = null;
@@ -289,6 +289,13 @@
     };
   }
 
+  /* ---------- 과정 홈(첫 페이지) 말고는 로그인해야 봅니다 ---------- */
+  function guard() {
+    const p = location.pathname.replace(/index\.html$/, '');
+    if (p === '/' || getLogin()) return;
+    loginDialog({ forced: true, why: '이 페이지는 로그인한 사람만 볼 수 있어요. 이름이 ID이고, 처음이면 비밀번호를 정합니다.' });
+  }
+
   /* ---------- 햄버거 메뉴 ---------- */
   function menu() {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -322,6 +329,7 @@
     scrim.onclick = close;
     window.addEventListener('bg-login', draw);
     testBar(); window.addEventListener('bg-login', testBar);
+    guard();
   }
 
   window.BG = { AUTH, post, getLogin, setLogin, loginDialog, pwDialog, require, expired, logout, meLine, menu, esc,

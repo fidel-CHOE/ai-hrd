@@ -176,6 +176,7 @@ function fileList(arr, date){
   const edit = isAdmin() && date;
   const items = arr.filter(f => isAdmin() || !f.missing).map(f => {
     const lock = f.locked && !isAdmin();
+    if (f.needLogin && !isAdmin()) return `<li class="lock"><span class="ext ${esc(f.type)}">${esc(f.type||'link')}</span><span><b>${esc(f.title)}</b><span class="when">🔒 로그인하면 받을 수 있어요</span>${f.note?`<small>${esc(f.note)}</small>`:''}</span><button class="ed" data-login type="button">로그인</button></li>`;
     const name = lock || !f.url ? `<b>${esc(f.title)}</b>` : `<a href="${esc(safe(f.url))}" target="_blank" rel="noopener">${esc(f.title)}</a>`;
     const when = f.locked ? `<span class="when">🔒 ${f.date==='공통'?'':md(f.date)+'에 열려요'}</span>` : (f.missing ? '<span class="when">링크 없음</span>' : '');
     return `<li class="${lock?'lock':''}"><span class="ext ${esc(f.type)}">${esc(f.type||'link')}</span><span>${name}${when}${f.note?`<small>${esc(f.note)}</small>`:''}</span>${isAdmin()?`<button class="ed" data-edit="${esc(f.id)}" title="고치기">✎</button>`:''}</li>`;
@@ -446,22 +447,33 @@ function matDialog(m){
   q('url').focus();
 }
 window.addEventListener('hashchange', drawAdminBar);
-window.addEventListener('bg-login', () => { ADMIN = null; drawAdminBar(); render(D0); });
+window.addEventListener('bg-login', () => { ADMIN = null; load().then(drawAdminBar); });
+/* 자료 링크는 로그인한 사람에게만 보입니다. 로그인 전에는 제목과 🔒 로그인 버튼만. */
+document.addEventListener('click', e => { if (e.target.closest('[data-login]')) { e.preventDefault(); BG.loginDialog({why:'자료는 로그인한 사람만 받을 수 있어요. 이름이 ID입니다.'}); } });
+
+async function load(){
+  const L0 = BG.getLogin(), td = BG.testDate();
+  let D = DEMO;
+  if (!API) {
+    $('mock').hidden = false;
+    D = {...DEMO, materials: demoMats().map(x => x.locked ? {...x, url: undefined} : (L0 ? x : {...x, url: undefined, needLogin: true}))};
+    if (td) D.today = td;
+  } else {
+    try {
+      /* 로그인한 사람은 토큰과 함께(테스트 계정은 고른 날짜 기준으로) 받습니다 */
+      const r = L0 ? await api({action:'hub', asDate: td}) : await (await fetch(API + '?action=config')).json();
+      if (!r.ok) throw new Error(r.error);
+      if (L0 && r.loggedIn === false) BG.expired();
+      D = {...DEMO, ...r, days: r.days && r.days.length ? r.days : DEMO.days};
+      if (!L0 || r.loggedIn === false) D.materials = (D.materials || []).map(x => x.url && !x.locked ? {...x, url: undefined, needLogin: true} : x);
+    } catch(e) {}
+  }
+  render(D);
+}
 
 (async function(){
   window.BG_DAYS = DEMO.days; BG.menu();
-  let D = DEMO;
-  const L0 = BG.getLogin(), td = BG.testDate();
-  if (!API) { $('mock').hidden = false; D = {...DEMO, materials: demoMats().map(x => x.locked ? {...x, url: undefined} : x)}; if (td) D.today = td; }
-  else {
-    try {
-      /* 테스트 계정은 고른 날짜 기준으로 받습니다 */
-      const r = L0 && L0.test ? await api({action:'hub', asDate: td}) : await (await fetch(API + '?action=config')).json();
-      if (!r.ok) throw new Error(r.error);
-      D = {...DEMO, ...r, days: r.days && r.days.length ? r.days : DEMO.days};
-    } catch(e) {}
-  }
-  render(D); drawAdminBar();
+  await load(); drawAdminBar();
 })();
 </script>
 </body></html>
