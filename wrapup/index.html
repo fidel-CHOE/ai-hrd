@@ -84,23 +84,25 @@ td{border-bottom:1px solid var(--line);padding:7px 9px;vertical-align:top;white-
 .list li{margin:3px 0}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0 12px}
 .empty{color:var(--sub);font-size:14px}
+.layout.solo{grid-template-columns:1fr;max-width:1100px}.layout.solo aside{display:none}
+.cmt .ops{float:right;display:flex;gap:4px}.cmt .ops button{padding:1px 8px;font-size:12px}
+.reply{display:flex;gap:6px;align-items:flex-start;margin-top:6px}.reply textarea{min-height:38px}
+.by{font-size:12.5px;color:var(--sub)}
 @media (max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);display:flex;overflow-x:auto;gap:6px;padding:8px 12px}aside h4{display:none}aside a{flex:0 0 auto;grid-template-columns:auto auto;max-width:200px}aside a .t{display:none}}
 </style></head><body>
 
 <nav class="top" id="top"><b>배움결 팀 랩업</b>
-<a data-tab="wrap">랩업</a><a data-tab="board">팀 보드</a><a data-tab="mine">내 기록</a><a data-tab="admin">운영</a>
+<a data-tab="wrap">랩업</a><a data-tab="board">팀 보드</a><a data-tab="mine">내 기록</a>
 <span class="who" id="who"></span></nav>
-<div class="mock" id="mock" hidden>연습 모드입니다. 이 브라우저에만 저장됩니다. (팀코드 team1-code~team4-code · 운영진 코드 demo-staff · 강사 코드 demo-admin)</div>
+<div class="mock" id="mock" hidden>연습 모드입니다. 이 브라우저에만 저장됩니다. (학습자 이름 예: 1팀 학습자가 · 운영진A(처음 코드 demo-staff) · 강사(처음 코드 demo-admin))</div>
 
 <div id="loginView" class="login" hidden>
   <h1 style="margin-top:0">팀 랩업</h1>
   <p class="sub">아침 Scrum과 저녁 Wrap-up을 쓰고, 우리 팀 기록을 함께 봅니다.</p>
-  <label>팀코드</label><input id="lcode" autocomplete="off" placeholder="강사에게 받은 팀코드">
-  <div class="actions"><button id="lteam" type="button">확인</button></div>
-  <div id="lnameBox" hidden><label>내 이름</label><select id="lname"></select>
-  <div class="actions"><button id="lgo" type="button">들어가기</button></div></div>
+  <p>이름이 ID입니다. 처음 들어올 때 비밀번호를 정하고, 그다음부터는 이름과 비밀번호로 들어옵니다. 들어오면 내 팀으로 바로 열립니다.</p>
+  <div class="actions"><button id="lgo" type="button">로그인</button></div>
   <div id="lmsg"></div>
-  <p class="sub" style="margin-top:18px;font-size:13.5px">운영진·강사는 메뉴의 <a href="#admin">랩업 운영</a>에서 코드로 엽니다.</p>
+  <p class="sub" style="margin-top:18px;font-size:13.5px">운영진·강사도 같은 방법으로 로그인하면 랩업 운영 화면이 열립니다.</p>
 </div>
 
 <div class="layout" id="appView" hidden>
@@ -128,8 +130,7 @@ td{border-bottom:1px solid var(--line);padding:7px 9px;vertical-align:top;white-
 <section id="t-admin">
   <h1>랩업 운영</h1>
   <p class="sub">운영진·강사가 팀과 개인 기록을 보고, 필요할 때만 코멘트를 남깁니다. 코멘트가 생기면 해당 팀·팀원 화면에 표시됩니다.</p>
-  <div id="adminLogin"><div class="row"><div><label>운영진 코드 또는 강사 코드</label><input id="acode" type="password" autocomplete="off"></div>
-  <div style="align-self:end"><button id="aload" type="button">불러오기</button></div></div></div>
+  <div id="adminLogin"></div>
   <div id="adminOut"></div>
 </section>
 </main>
@@ -198,95 +199,137 @@ const DEFAULT_DAYS = [
 ].map(([date,phase,title,question])=>({date,phase,title,question}));
 
 /* ---------- 상태 ---------- */
-const S = {code:'', name:'', team:'', client:'', members:[], entries:[], teamDays:[], decisions:[], days:[], today:'', allowFuture:false, open:true, sel:'', tab:'wrap', editing:{}, admin:null, adminCode:''};
+const S = {token:'', name:'', team:'', client:'', members:[], entries:[], teamDays:[], decisions:[], comments:[], days:[], today:'', allowFuture:false, open:true, sel:'', tab:'wrap', editing:{}, admin:null};
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener">링크</a>`);
 const WK = '일월화수목금토';
 const md = d => { const [y,m,dd] = d.split('-').map(Number); return `${m}/${dd} (${WK[new Date(Date.UTC(y,m-1,dd)).getUTCDay()]})`; };
 const kstToday = () => new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+const when = iso => iso ? new Date(iso).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
 
 /* ---------- 서버 또는 연습 모드 ---------- */
 async function call(body){
-  if (!API) return demo(body);
-  const r = await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
-  return r.json();
+  body = Object.assign({token: (BG.getLogin()||{}).token}, body);
+  const r = API ? await (await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})).json() : demo(body);
+  if (r && r.relogin) { BG.expired(); }
+  return r;
 }
 const DK = 'baeumgyeol-wrapup-demo';
 function demoDb(){ const d = JSON.parse(localStorage.getItem(DK)||'{}'); return Object.assign({entries:[],teamDays:[],decisions:[],comments:[]}, d); }
 function demo(b){
   const db = demoDb(), put = () => localStorage.setItem(DK, JSON.stringify(db));
-  const TEAMS = ['1팀','2팀','3팀','4팀'], CL = {'1팀':'한결생활','2팀':'코드스텝아카데미','3팀':'푸른내일청소년재단','4팀':'브루앤코'};
+  const TEAMS = ['1팀','2팀','3팀','4팀'], CL = BG.CLIENTS;
   const info = {days:DEFAULT_DAYS, teams:TEAMS.map(t=>({team:t,client:CL[t]})), open:true, today:kstToday(), allowFuture:true};
-  const members = t => ['가','나','다','라'].map(x => `${t.replace('팀','')}팀 학습자${x}`);
-  const staffName = c => c === 'demo-admin' ? '강사' : c === 'demo-staff' ? '운영진A' : '';
-  const now = new Date().toISOString();
-  if (['staff','admin','commentAdd','commentDelete'].includes(b.action)) {
-    const who = staffName(b.staff || b.admin); if (!who) return {ok:false, error:'운영진 코드가 맞지 않습니다.'};
-    if (b.action === 'commentAdd') { if (!String(b.text||'').trim()) return {ok:false,error:'코멘트를 적어 주세요.'}; const c = {id:'C'+Date.now(), date:b.date, team:b.team, target:b.target, by:who, text:b.text, at:now}; db.comments.push(c); put(); return {ok:true, id:c.id, by:who, at:now}; }
-    if (b.action === 'commentDelete') { const c = db.comments.find(x=>x.id===b.id); if (!c) return {ok:false,error:'코멘트를 찾지 못했습니다.'}; if (c.by!==who && who!=='강사') return {ok:false,error:'내가 쓴 코멘트만 지울 수 있습니다.'}; db.comments = db.comments.filter(x=>x.id!==b.id); put(); return {ok:true}; }
-    const roster = {}; TEAMS.forEach(x => roster[x] = members(x));
-    return Object.assign({ok:true, who, role: who==='강사'?'admin':'staff', roster, entries:db.entries, teamDays:db.teamDays, decisions:db.decisions, comments:db.comments}, info);
+  const w = BG.demoWho(b.token); if (!w) return {ok:false, relogin:true, error:'다시 로그인해 주세요.'};
+  const now = new Date().toISOString(), staff = w.kind !== 'learner', T = w.team;
+  if (b.action === 'staff') {
+    if (!staff) return {ok:false, error:'운영진 · 강사 계정으로 들어와야 합니다.'};
+    const roster = {}; TEAMS.forEach(x => roster[x] = BG.demoMembers(x));
+    return Object.assign({ok:true, who:w.name, role: w.kind==='admin'?'admin':'staff', roster, entries:db.entries, teamDays:db.teamDays, decisions:db.decisions, comments:db.comments}, info);
   }
-  const tt = BG.demoTeamByCode(b.code); if (!tt) return {ok:false, error:'팀코드가 맞지 않습니다. 팀원에게 바뀐 코드를 물어보세요.'};
-  const T = tt.team;
-  if (b.action === 'team') return Object.assign({ok:true, team:T, client:CL[T], members:members(T), mustChange:tt.mustChange, entries:db.entries.filter(e=>e.team===T), teamDays:db.teamDays.filter(e=>e.team===T), decisions:db.decisions.filter(e=>e.team===T), comments:db.comments.filter(c=>c.team===T && (c.target==='팀 전체' || c.target===b.name))}, info);
+  if (b.action === 'commentAdd') {
+    if (!String(b.text||'').trim()) return {ok:false,error:'코멘트를 적어 주세요.'};
+    if (!staff && b.target !== '팀 전체' && b.target !== w.name) return {ok:false,error:'내 기록이나 우리 팀에만 남길 수 있습니다.'};
+    const c = {id:'C'+Date.now(), date:b.date, team: staff ? b.team : T, target:b.target, by:w.name, role:w.role, text:b.text, at:now}; db.comments.push(c); put();
+    return {ok:true, id:c.id, by:w.name, role:w.role, at:now};
+  }
+  if (b.action === 'commentEdit' || b.action === 'commentDelete') {
+    const c = db.comments.find(x=>x.id===b.id); if (!c) return {ok:false,error:'코멘트를 찾지 못했습니다.'};
+    if (c.by !== w.name && !(b.action === 'commentDelete' && w.kind === 'admin')) return {ok:false,error:'내가 쓴 코멘트만 고칠 수 있습니다.'};
+    if (b.action === 'commentEdit') { if (!String(b.text||'').trim()) return {ok:false,error:'코멘트를 적어 주세요.'}; c.text = b.text; c.editedAt = now; }
+    else db.comments = db.comments.filter(x=>x.id!==b.id);
+    put(); return {ok:true, editedAt:now};
+  }
+  if (staff) return {ok:false, error:'학습자 계정으로 들어와야 쓸 수 있습니다.'};
+  if (b.action === 'team') return Object.assign({ok:true, me:w.name, team:T, client:CL[T], members:BG.demoMembers(T), entries:db.entries.filter(e=>e.team===T), teamDays:db.teamDays.filter(e=>e.team===T), decisions:db.decisions.filter(e=>e.team===T), comments:db.comments.filter(c=>c.team===T && (c.target==='팀 전체' || c.target===w.name))}, info);
   if (b.action === 'save') {
-    const key = [b.date,b.slot,T,b.name].join('|'); const old = db.entries.find(e=>e.key===key);
-    if (old) Object.assign(old,{data:b.data,savedAt:now}); else db.entries.push({key,date:b.date,slot:b.slot,team:T,name:b.name,data:b.data,savedAt:now});
+    const key = [b.date,b.slot,T,w.name].join('|'); const old = db.entries.find(e=>e.key===key);
+    if (old) Object.assign(old,{data:b.data,savedAt:now}); else db.entries.push({key,date:b.date,slot:b.slot,team:T,name:w.name,data:b.data,savedAt:now});
     put(); return {ok:true, savedAt:now};
   }
   if (b.action === 'teamSave') {
     const old = db.teamDays.find(e=>e.team===T&&e.date===b.date);
-    if (old) Object.assign(old,{data:b.data,by:b.name,savedAt:now}); else db.teamDays.push({date:b.date,team:T,data:b.data,by:b.name,savedAt:now});
-    put(); return {ok:true};
+    if (old) Object.assign(old,{data:b.data,by:w.name,savedAt:now}); else db.teamDays.push({date:b.date,team:T,data:b.data,by:w.name,firstBy:w.name,savedAt:now});
+    put(); return {ok:true, by:w.name, firstBy: old ? old.firstBy : w.name};
   }
   if (b.action === 'decision') {
     const d = b.decision; if (!String(d.what||'').trim()) return {ok:false,error:'결정 내용을 적어 주세요.'};
     let id = d.id; const old = id && db.decisions.find(x=>x.id===id);
-    if (old) Object.assign(old,{...d,by:b.name,savedAt:now}); else { id = 'D'+Date.now(); db.decisions.push({...d,id,team:T,by:b.name,savedAt:now}); }
-    put(); return {ok:true,id};
+    if (old) { Object.assign(old,{...d,by:old.by,editedBy:w.name,savedAt:now}); put(); return {ok:true,id,by:old.by,editedBy:w.name}; }
+    id = 'D'+Date.now(); db.decisions.push({...d,id,team:T,by:w.name,editedBy:'',savedAt:now}); put(); return {ok:true,id,by:w.name,editedBy:''};
   }
   return {ok:false,error:'알 수 없는 요청입니다.'};
 }
 
 /* ---------- 입장 ---------- */
-async function loadTeam(code, name){
-  const r = await call({action:'team', code, name: name || undefined});
+async function loadTeam(){
+  const r = await call({action:'team'});
   if (!r.ok) throw new Error(r.error);
-  Object.assign(S, {code, team:r.team, client:r.client, members:r.members, entries:r.entries, teamDays:r.teamDays, decisions:r.decisions, comments:r.comments||[],
+  Object.assign(S, {name:r.me, team:r.team, client:r.client, members:r.members, entries:r.entries, teamDays:r.teamDays, decisions:r.decisions, comments:r.comments||[],
     days:(r.days&&r.days.length?r.days:DEFAULT_DAYS), today:r.today||kstToday(), allowFuture:!!r.allowFuture, open:r.open!==false});
+  const L = BG.getLogin(); if (L && r.teamCode && L.teamCode !== r.teamCode) BG.setLogin(Object.assign(L, {teamCode:r.teamCode}));
   return r;
 }
-$('lteam').onclick = async () => {
+async function start(L){
   $('lmsg').innerHTML = '';
-  try {
-    const a = await BG.ensure($('lcode').value.trim());   // 처음이면 팀코드 바꾸기 팝업
-    if (!a.ok) throw new Error(a.error);
-    $('lcode').value = a.code;
-    const r = await loadTeam(a.code);
-    $('lname').innerHTML = '<option value="">이름을 고르세요</option>' + r.members.map(m=>`<option>${esc(m)}</option>`).join('');
-    $('lnameBox').hidden = false;
-  } catch(e){ $('lmsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
-};
-$('lgo').onclick = async () => {
-  if (!$('lname').value) { $('lmsg').innerHTML = '<div class="msg err">이름을 골라 주세요.</div>'; return; }
-  S.name = $('lname').value; BG.setLogin({code:S.code, team:S.team, name:S.name});
-  await loadTeam(S.code, S.name).catch(()=>{});
-  enter();
-};
-function logout(){ BG.setLogin(null); location.hash=''; location.reload(); }
-window.addEventListener('bg-code-changed', e => { S.code = e.detail.code; });
+  if (!L) return;
+  if (L.kind !== 'learner') { if (location.hash !== '#admin') location.hash = 'admin'; else route(); return; }
+  try { await loadTeam(); if (!S.sel) S.sel = defaultSel(); enter(); route(); }
+  catch(e){ $('lmsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+$('lgo').onclick = async () => start(await BG.loginDialog());
+window.addEventListener('bg-login', e => { if (e.detail && e.detail.name !== S.name) { S.name = ''; S.admin = null; start(e.detail); } });
 
-/* ---------- 코멘트 표시 ---------- */
+/* ---------- 코멘트 ---------- */
 const seenKey = () => `bg-seen-${S.team}-${S.name}`;
 const seen = () => new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]'));
 function markSeen(ids){ const s = seen(); ids.forEach(i => s.add(i)); localStorage.setItem(seenKey(), JSON.stringify([...s])); }
 const cmtsOn = date => (S.comments||[]).filter(c => c.date === date);
-const unread = () => { const s = seen(); return (S.comments||[]).filter(c => !s.has(c.id)); };
-function cmtHtml(list, newSet){
-  return list.map(c => `<div class="cmt ${newSet && newSet.has(c.id)?'new':''}"><small>${esc(c.by)} · ${c.target==='팀 전체'?'팀 전체에게':'나에게'} · ${new Date(c.at).toLocaleString('ko-KR')}${newSet && newSet.has(c.id)?' · <b style="color:var(--acc)">새 코멘트</b>':''}</small>${linkify(c.text)}</div>`).join('');
+const unread = () => { const s = seen(); return (S.comments||[]).filter(c => c.by !== S.name && !s.has(c.id)); };
+/** 코멘트 목록. 내가 쓴 것은 ✎ 고치기 · 지우기. canDel = 남의 것도 지우기(강사) */
+function cmtHtml(list, me, opt){
+  opt = opt || {};
+  const nu = opt.newSet || new Set();
+  return list.map(c => `<div class="cmt ${nu.has(c.id)?'new':''}" data-cid="${esc(c.id)}">${(c.by===me||opt.canDel)?`<span class="ops">${c.by===me?`<button class="small ghost" data-cedit="${esc(c.id)}">✎ 고치기</button>`:''}<button class="small ghost" data-cdel="${esc(c.id)}">지우기</button></span>`:''}
+    <small>${esc(c.by)}${c.role&&c.role!=='학습자'?' · '+esc(c.role):''} · ${when(c.at)}${c.editedAt?' · 고침 '+when(c.editedAt):''}${nu.has(c.id)?' · <b style="color:var(--acc)">새 코멘트</b>':''}</small><div data-ctext>${linkify(c.text)}</div></div>`).join('');
 }
+/** 코멘트 박스 안의 ✎ · 지우기 · 남기기 버튼을 연결합니다. list = 코멘트 배열(고친 내용을 반영), redraw = 다시 그리기 */
+function wireCmts(root, list, redraw){
+  root.querySelectorAll('[data-cedit]').forEach(b => b.onclick = () => {
+    const c = list.find(x => x.id === b.dataset.cedit), box = b.closest('.cmt'), t = box.querySelector('[data-ctext]');
+    t.innerHTML = `<textarea>${esc(c.text)}</textarea><div class="actions" style="margin-top:4px"><button class="small" data-csave>저장</button><button class="small ghost" data-cno>취소</button><span class="sub" data-cmsg></span></div>`;
+    t.querySelector('[data-cno]').onclick = redraw;
+    t.querySelector('[data-csave]').onclick = async () => {
+      const v = t.querySelector('textarea').value.trim(); if (!v) return;
+      const r = await call({action:'commentEdit', id:c.id, text:v});
+      if (!r.ok) { t.querySelector('[data-cmsg]').textContent = r.error; return; }
+      c.text = v; c.editedAt = r.editedAt; redraw();
+    };
+  });
+  root.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 지우기'; return; }
+    const r = await call({action:'commentDelete', id:b.dataset.cdel});
+    if (!r.ok) { b.textContent = r.error; return; }
+    const i = list.findIndex(x => x.id === b.dataset.cdel); if (i >= 0) list.splice(i, 1); redraw();
+  });
+  root.querySelectorAll('[data-cadd]').forEach(b => b.onclick = async () => {
+    const wrap = b.closest('[data-cbox]'), ta = wrap.querySelector('textarea[data-cnew]'), m = wrap.querySelector('[data-cm]');
+    if (!ta.value.trim()) { m.textContent = '코멘트를 적어 주세요.'; return; }
+    b.disabled = true; m.textContent = '저장 중…';
+    const q = {action:'commentAdd', team:wrap.dataset.team, date:wrap.dataset.date, target:wrap.dataset.target, text:ta.value.trim()};
+    const r = await call(q); b.disabled = false;
+    if (!r.ok) { m.textContent = r.error; return; }
+    list.push({id:r.id, date:q.date, team:q.team, target:q.target, by:r.by, role:r.role, text:q.text, at:r.at}); redraw();
+  });
+}
+/** 코멘트 묶음 + (선택) 새로 남기기 칸 */
+function cmtBox(list, me, opt){
+  const {team, date, target, placeholder, canAdd, canDel, newSet} = opt;
+  return `<div class="cmts" data-cbox data-team="${esc(team)}" data-date="${esc(date)}" data-target="${esc(target)}">${cmtHtml(list, me, {canDel, newSet})}
+    ${canAdd ? `<div class="reply"><textarea data-cnew placeholder="${esc(placeholder)}"></textarea><button class="small" data-cadd>남기기</button></div><span class="sub" data-cm style="font-size:13px"></span>` : ''}</div>`;
+}
+
 function renderBanner(){
   const el = $('cbanner'); if (!el) return;
   const u = unread();
@@ -305,9 +348,7 @@ function defaultSel(){
 function enter(){
   $('loginView').hidden = true; $('appView').hidden = false;
   $('who').innerHTML = S.name ? `${esc(S.team)} · ${esc(S.client)} · <b>${esc(S.name)}</b>` : '';
-  if ($('out')) $('out').onclick = logout;
   if (!S.sel) S.sel = defaultSel();
-  render();
 }
 
 /* ---------- 공통 렌더 ---------- */
@@ -322,8 +363,9 @@ function renderNav(){
   S.days.forEach(d => {
     if (d.phase !== phase) { phase = d.phase; html += `<h4>${esc(phase==='P4'?'PHASE 4 · 수습 프로젝트':phase==='P6'?'PHASE 6 · 팀 프로젝트':phase)}</h4>`; }
     const am = S.name && entry(d.date,'아침'), pm = S.name && entry(d.date,'저녁');
+    const cs = cmtsOn(d.date).filter(c => c.by !== S.name);
     html += `<a data-date="${d.date}" class="${d.date===S.sel?'on':''} ${d.date>S.today?'future':''}">
-      <span class="d">${md(d.date)}${d.date===S.today?'<span class="today">오늘</span>':''}${S.name && cmtsOn(d.date).length ? ` <span title="코멘트">💬</span>${cmtsOn(d.date).some(c=>!seen().has(c.id))?'<i class="newdot"></i>':''}`:''}</span>
+      <span class="d">${md(d.date)}${d.date===S.today?'<span class="today">오늘</span>':''}${S.name && cs.length ? ` <span title="코멘트">💬</span>${cs.some(c=>!seen().has(c.id))?'<i class="newdot"></i>':''}`:''}</span>
       <span class="dots">${S.name?`<i class="dot ${am?'am':''}" title="아침"></i><i class="dot ${pm?'pm':''}" title="저녁"></i>`:''}</span>
       <span class="t" style="grid-column:1/-1">${esc(d.title)}</span></a>`;
   });
@@ -374,7 +416,7 @@ function renderDays(){
   const list = visibleDays().slice().reverse();
   if (!list.length) { $('days').innerHTML = '<div class="box">아직 열린 날이 없습니다.</div>'; return; }
   $('days').innerHTML = list.map(d => `<details class="day" id="d-${d.date}" ${d.date===S.sel?'open':''}>
-    <summary><b>${md(d.date)}</b><span>${esc(d.title)}</span>${d.date===S.today?'<span class="today">오늘</span>':''}</summary><div class="body" data-body="${d.date}"></div></details>`).join('');
+    <summary><b>${md(d.date)}</b><span>${esc(d.title)}</span>${d.date===S.today?'<span class="today">오늘</span>':''}${cmtsOn(d.date).some(c=>c.by!==S.name)?' <span title="코멘트">💬</span>':''}</summary><div class="body" data-body="${d.date}"></div></details>`).join('');
   list.forEach(d => {
     const det = $('d-'+d.date);
     if (det.open) fillDay(d.date);
@@ -385,19 +427,33 @@ function fillDay(date){
   const det = $('d-'+date); if (!det) return; det.dataset.filled = '1';
   const day = dayOf(date), body = det.querySelector('.body');
   body.innerHTML = `${day.question?`<div class="q">오늘의 질문 · ${esc(day.question)}</div>`:''}
-    ${(() => { const mine = cmtsOn(date).filter(c=>c.target!=='팀 전체'); return mine.length ? `<div class="cmts"><b style="font-size:14px">💬 나에게 남긴 코멘트</b>${cmtHtml(mine, new Set(unread().map(c=>c.id)))}</div>` : ''; })()}
+    <div id="pc-${date}"></div>
     <div class="two"><div class="card" id="c-${date}-아침"></div><div class="card" id="c-${date}-저녁"></div></div>
     <h2 style="font-size:16px;margin-top:18px">우리 팀 ${esc(S.team)} <span class="sub" style="font-weight:400;font-size:14px">${teamDay(date)&&teamDay(date).data.goal?'· 팀 목표: '+esc(teamDay(date).data.goal):''}</span></h2>
-    ${(() => { const tc = cmtsOn(date).filter(c=>c.target==='팀 전체'); return tc.length ? `<div class="cmts"><b style="font-size:14px">💬 우리 팀에게 남긴 코멘트</b>${cmtHtml(tc, new Set(unread().map(c=>c.id)))}</div>` : ''; })()}
+    <div id="tc-${date}"></div>
     <div class="mates" id="m-${date}"></div>`;
-  renderCard(date,'아침'); renderCard(date,'저녁'); renderMates(date);
+  renderDayCmts(date); renderCard(date,'아침'); renderCard(date,'저녁'); renderMates(date);
+}
+/** 그날 나에게 · 우리 팀에게 온 코멘트. 있을 때만 보이고, 학습자는 답글을 남길 수 있습니다. */
+function renderDayCmts(date){
+  const nu = new Set(unread().map(c=>c.id)), redraw = () => { renderDayCmts(date); renderNav(); };
+  const mine = cmtsOn(date).filter(c=>c.target===S.name), team = cmtsOn(date).filter(c=>c.target==='팀 전체');
+  const pc = $('pc-'+date), tc = $('tc-'+date);
+  if (pc) {
+    pc.innerHTML = mine.length ? `<div class="box warm" style="padding:10px 14px"><b style="font-size:14px">💬 나에게 남긴 코멘트</b>${cmtBox(mine, S.name, {team:S.team, date, target:S.name, placeholder:'답글 (선택)', canAdd:true, newSet:nu})}</div>` : '';
+    wireCmts(pc, S.comments, redraw);
+  }
+  if (tc) {
+    tc.innerHTML = team.length ? `<div class="box warm" style="padding:10px 14px"><b style="font-size:14px">💬 우리 팀에게 남긴 코멘트</b>${cmtBox(team, S.name, {team:S.team, date, target:'팀 전체', placeholder:'팀 코멘트에 답글 (선택)', canAdd:true, newSet:nu})}</div>` : '';
+    wireCmts(tc, S.comments, redraw);
+  }
 }
 function renderCard(date, slot){
   const el = $(`c-${date}-${slot}`); if (!el) return;
   const day = dayOf(date), e = entry(date, slot), fields = slot==='아침' ? MORNING : EVENING;
   const key = `${date}|${slot}`, editing = S.editing[key] || (!e && writable(date));
-  const title = slot==='아침' ? '내 아침 Scrum' : '내 저녁 Wrap-up', when = slot==='아침' ? '09:00 · 약 15분' : '끝나기 20분 전';
-  let html = `<div class="head"><h3>${title}<small>${when}</small></h3>${e && !editing && writable(date) ? `<button class="small ghost" data-edit>고치기</button>`:''}</div>`;
+  const title = slot==='아침' ? '내 아침 Scrum' : '내 저녁 Wrap-up', tm = slot==='아침' ? '09:00 · 약 15분' : '끝나기 20분 전';
+  let html = `<div class="head"><h3>${title}<small>${tm}</small></h3>${e && !editing && writable(date) ? `<button class="small ghost" data-edit>✎ 고치기</button>`:''}</div>`;
   if (slot==='저녁') {
     const am = entry(date,'아침');
     html += am ? `<div class="box tint" style="margin:4px 0 6px;padding:8px 12px;font-size:14px"><b>아침에 정한 것</b><br>${linkify(am.data.today||'')}${am.data.criteria?`<br><span class="sub">완료 기준 · ${esc(am.data.criteria)}</span>`:''}</div>` : '';
@@ -411,7 +467,7 @@ function renderCard(date, slot){
       const data = readForm(fields, p), miss = missing(fields, data);
       if (miss.length) { el.querySelector('[data-msg]').textContent = '꼭 쓸 칸: ' + miss.join(', '); return; }
       ev.target.disabled = true; el.querySelector('[data-msg]').textContent = '저장 중…';
-      const r = await call({action:'save', code:S.code, name:S.name, date, slot, data});
+      const r = await call({action:'save', date, slot, data});
       if (!r.ok) { ev.target.disabled = false; el.querySelector('[data-msg]').textContent = r.error; return; }
       const old = entry(date, slot);
       if (old) Object.assign(old, {data, savedAt:r.savedAt}); else S.entries.push({date, slot, team:S.team, name:S.name, data, savedAt:r.savedAt});
@@ -419,7 +475,7 @@ function renderCard(date, slot){
     };
     const c = el.querySelector('[data-cancel]'); if (c) c.onclick = () => { delete S.editing[key]; renderCard(date, slot); };
   } else if (e) {
-    html += viewKv(fields, e.data, day) + `<p class="sub" style="font-size:12.5px;margin:8px 0 0">저장 ${new Date(e.savedAt).toLocaleString('ko-KR')}</p>`;
+    html += viewKv(fields, e.data, day) + `<p class="by" style="margin:8px 0 0">저장 ${when(e.savedAt)}</p>`;
     el.innerHTML = html;
     const b = el.querySelector('[data-edit]'); if (b) b.onclick = () => { S.editing[key] = true; renderCard(date, slot); };
   } else {
@@ -432,6 +488,7 @@ function mateHtml(name, date, day){
   let h = `<div class="mate"><div class="name">${esc(name)}<span>${am&&am.data.sos?'<span class="badge sos">SOS</span> ':''}${pm&&pm.data.result?`<span class="badge ${badgeCls(pm.data.result)}">${esc(pm.data.result)}</span>`:''}</span></div>`;
   if (am) h += `<div class="line"><i>오늘 할 것</i>${linkify(am.data.today)}</div>${am.data.block?`<div class="line"><i>막힌 것</i>${linkify(am.data.block)}</div>`:''}${am.data.align?`<div class="line"><i>팀과 맞출 것</i>${linkify(am.data.align)}</div>`:''}`;
   if (pm) h += `${pm.data.judgment?`<div class="line"><i>판단 기준</i>${linkify(pm.data.judgment)}</div>`:''}${pm.data.next?`<div class="line"><i>내일 바꿀 것</i>${linkify(pm.data.next)}</div>`:''}`;
+  h += `<p class="by" style="margin:6px 0 0">${am?'아침 '+when(am.savedAt):''}${am&&pm?' · ':''}${pm?'저녁 '+when(pm.savedAt):''}</p>`;
   h += `<details><summary>전체 보기</summary>${am?'<b style="font-size:13px">아침</b>'+viewKv(MORNING, am.data, day):''}${pm?'<b style="font-size:13px">저녁</b>'+viewKv(EVENING, pm.data, day):''}</details></div>`;
   return h;
 }
@@ -448,51 +505,70 @@ function renderBoard(){
   const ams = S.members.map(m => [m, entry(date,'아침',m)]).filter(x => x[1]);
   const pms = S.members.map(m => [m, entry(date,'저녁',m)]).filter(x => x[1]);
   const li = (arr, k) => arr.filter(x => x[1].data[k]).map(x => `<li><b>${esc(x[0])}</b> · ${linkify(x[1].data[k])}</li>`).join('') || '<li class="empty">없음</li>';
+  const notYet = (arr) => S.members.filter(m => !arr.some(x => x[0] === m));
   let h = `<p class="sub">${esc(day.title)}</p><div class="two">`;
-  h += `<div class="card"><div class="head"><h3>오늘 팀 합의</h3>${td && !editing && writable(date)?'<button class="small ghost" id="tdEdit">고치기</button>':''}</div>`;
+  h += `<div class="card"><div class="head"><h3>오늘 팀 합의</h3>${td && !editing && writable(date)?'<button class="small ghost" id="tdEdit">✎ 고치기</button>':''}</div>`;
   if (editing) {
     h += TEAMDAY.map(f => fieldHtml(f, td ? td.data[f.k] : '', 'td', day)).join('') + `<div class="actions"><button id="tdSave">저장</button>${td?'<button class="ghost" id="tdCancel">취소</button>':''}<span class="sub" id="tdMsg"></span></div>`;
   } else if (td) {
-    h += viewKv(TEAMDAY, td.data, day) + `<p class="sub" style="font-size:12.5px;margin:8px 0 0">마지막 수정 ${esc(td.by)} · ${new Date(td.savedAt).toLocaleString('ko-KR')}</p>`;
+    h += viewKv(TEAMDAY, td.data, day) + `<p class="by" style="margin:8px 0 0">처음 쓴 사람 <b>${esc(td.firstBy||td.by)}</b>${td.by && td.by!==(td.firstBy||td.by)?` · 마지막 수정 <b>${esc(td.by)}</b>`:''} · ${when(td.savedAt)}</p>`;
   } else h += '<p class="empty">아직 열리지 않은 날입니다.</p>';
   h += `</div><div class="card"><h3>팀원 기록에서 모은 것</h3>
     <b style="font-size:13.5px">오늘 할 것</b><ul class="list">${li(ams,'today')}</ul>
     <b style="font-size:13.5px">팀과 맞출 것</b><ul class="list">${li(ams,'align')}</ul>
     <b style="font-size:13.5px">막힌 것 · 도움 요청</b><ul class="list">${li(ams,'block')}</ul>
     <b style="font-size:13.5px">마감 때 팀 상황</b><ul class="list">${pms.filter(x=>x[1].data.teamstate).map(x=>`<li><b>${esc(x[0])}</b> · <span class="badge ${badgeCls(x[1].data.teamstate)}">${esc(x[1].data.teamstate)}</span> ${linkify(x[1].data.agreed||'')}</li>`).join('')||'<li class="empty">없음</li>'}</ul>
-    <p class="sub" style="font-size:13px">작성 아침 ${ams.length}/${S.members.length} · 저녁 ${pms.length}/${S.members.length}</p></div></div>`;
+    <p class="by">아침 ${ams.length}/${S.members.length}${notYet(ams).length&&ams.length<S.members.length?` (아직: ${notYet(ams).map(esc).join(', ')})`:''} · 저녁 ${pms.length}/${S.members.length}${notYet(pms).length&&pms.length<S.members.length?` (아직: ${notYet(pms).map(esc).join(', ')})`:''}</p></div></div>`;
+  const tcm = cmtsOn(date).filter(c => c.target === '팀 전체');
+  if (tcm.length) h += `<div class="box warm" id="boardCmts"></div>`;
   h += `<h2>결정 기록 <span class="sub" style="font-weight:400;font-size:14px">프로젝트 전체 누적 · 무엇을, 왜, 누가</span></h2>`;
-  if (writable(date)) h += `<div class="box"><div class="row"><div style="grid-column:1/-1"><label>결정한 것 <small>*</small></label><input id="dWhat" placeholder="예: 핵심 과정은 '입사 3개월 차 온보딩'으로 한다"></div>
-    <div><label>이유 · 근거</label><input id="dWhy"></div><div><label>담당</label><input id="dOwner" placeholder="이름"></div>
-    <div><label>상태</label><select id="dStatus"><option>합의</option><option>보류</option><option>재논의</option></select></div></div>
-    <div class="actions"><button id="dAdd">${esc(md(date))} 결정으로 남기기</button><span class="sub" id="dMsg"></span></div></div>`;
+  if (writable(date)) h += decForm(null, date);
   const ds = S.decisions.slice().sort((a,b) => (b.date+b.savedAt).localeCompare(a.date+a.savedAt));
-  h += ds.length ? `<div class="scroll"><table><tr><th>날짜</th><th>결정</th><th>이유·근거</th><th>담당</th><th>상태</th><th>남긴 사람</th></tr>${ds.map(d=>`<tr><td>${md(d.date)}</td><td>${linkify(d.what)}</td><td>${linkify(d.why)}</td><td>${esc(d.owner)}</td>
-    <td>${writable(d.date)?`<select data-dec="${esc(d.id)}">${['합의','보류','재논의'].map(o=>`<option ${o===d.status?'selected':''}>${o}</option>`).join('')}</select>`:`<span class="badge ${badgeCls(d.status)}">${esc(d.status)}</span>`}</td><td>${esc(d.by)}</td></tr>`).join('')}</table></div>` : '<p class="empty">아직 남긴 결정이 없습니다.</p>';
+  h += ds.length ? `<div class="scroll"><table><tr><th>날짜</th><th>결정</th><th>이유·근거</th><th>담당</th><th>상태</th><th>남긴 사람</th><th></th></tr>${ds.map(d=>`<tr><td>${md(d.date)}</td><td>${linkify(d.what)}</td><td>${linkify(d.why)}</td><td>${esc(d.owner)}</td>
+    <td>${writable(d.date)?`<select data-dec="${esc(d.id)}">${['합의','보류','재논의'].map(o=>`<option ${o===d.status?'selected':''}>${o}</option>`).join('')}</select>`:`<span class="badge ${badgeCls(d.status)}">${esc(d.status)}</span>`}</td>
+    <td>${esc(d.by)}${d.editedBy&&d.editedBy!==d.by?`<br><span class="by">수정 ${esc(d.editedBy)}</span>`:''}</td><td>${d.by===S.name&&writable(d.date)?`<button class="small ghost" data-decedit="${esc(d.id)}">✎</button>`:''}</td></tr>`).join('')}</table></div>` : '<p class="empty">아직 남긴 결정이 없습니다.</p>';
   $('boardOut').innerHTML = h;
+  if ($('boardCmts')) { const draw = () => { $('boardCmts').innerHTML = `<b style="font-size:14px">💬 우리 팀에게 남긴 코멘트</b>${cmtBox(cmtsOn(date).filter(c=>c.target==='팀 전체'), S.name, {team:S.team, date, target:'팀 전체', placeholder:'팀 코멘트에 답글 (선택)', canAdd:true})}`; wireCmts($('boardCmts'), S.comments, draw); }; draw(); }
   if ($('tdEdit')) $('tdEdit').onclick = () => { S.editing['team|'+date] = true; renderBoard(); };
   if ($('tdCancel')) $('tdCancel').onclick = () => { delete S.editing['team|'+date]; renderBoard(); };
   if ($('tdSave')) $('tdSave').onclick = async () => {
     const data = readForm(TEAMDAY, 'td'); $('tdMsg').textContent = '저장 중…';
-    const r = await call({action:'teamSave', code:S.code, name:S.name, date, data});
+    const r = await call({action:'teamSave', date, data});
     if (!r.ok) { $('tdMsg').textContent = r.error; return; }
     const old = teamDay(date), now = new Date().toISOString();
-    if (old) Object.assign(old, {data, by:S.name, savedAt:now}); else S.teamDays.push({date, team:S.team, data, by:S.name, savedAt:now});
+    if (old) Object.assign(old, {data, by:S.name, savedAt:now}); else S.teamDays.push({date, team:S.team, data, by:S.name, firstBy:r.firstBy||S.name, savedAt:now});
     delete S.editing['team|'+date]; renderBoard();
   };
-  if ($('dAdd')) $('dAdd').onclick = async () => {
-    const d = {date, what:$('dWhat').value.trim(), why:$('dWhy').value.trim(), owner:$('dOwner').value.trim(), status:$('dStatus').value};
-    if (!d.what) { $('dMsg').textContent = '결정한 것을 적어 주세요.'; return; }
-    $('dMsg').textContent = '저장 중…';
-    const r = await call({action:'decision', code:S.code, name:S.name, decision:d});
-    if (!r.ok) { $('dMsg').textContent = r.error; return; }
-    S.decisions.push({...d, id:r.id, team:S.team, by:S.name, savedAt:new Date().toISOString()}); renderBoard();
-  };
+  wireDecForm(null, date);
+  $('boardOut').querySelectorAll('[data-decedit]').forEach(b => b.onclick = () => {
+    const d = S.decisions.find(x => x.id === b.dataset.decedit), tr = b.closest('tr');
+    tr.innerHTML = `<td colspan="7">${decForm(d, d.date)}</td>`; wireDecForm(d, d.date);
+  });
   $('boardOut').querySelectorAll('select[data-dec]').forEach(sel => sel.onchange = async () => {
     const d = S.decisions.find(x => x.id === sel.dataset.dec); const prev = d.status; d.status = sel.value;
-    const r = await call({action:'decision', code:S.code, name:S.name, decision:d});
-    if (!r.ok) { d.status = prev; alertMsg(r.error); renderBoard(); }
+    const r = await call({action:'decision', decision:d});
+    if (!r.ok) { d.status = prev; alertMsg(r.error); renderBoard(); } else { d.editedBy = r.editedBy; renderBoard(); }
   });
+}
+function decForm(d, date){
+  const p = d ? 'e' : 'n';
+  return `<div class="box"><div class="row"><div style="grid-column:1/-1"><label>결정한 것 <small>*</small></label><input id="${p}What" value="${esc(d?d.what:'')}" placeholder="예: 핵심 과정은 '입사 3개월 차 온보딩'으로 한다"></div>
+    <div><label>이유 · 근거</label><input id="${p}Why" value="${esc(d?d.why:'')}"></div><div><label>담당</label><input id="${p}Owner" value="${esc(d?d.owner:'')}" placeholder="이름"></div>
+    <div><label>상태</label><select id="${p}Status">${['합의','보류','재논의'].map(o=>`<option ${d&&o===d.status?'selected':''}>${o}</option>`).join('')}</select></div></div>
+    <div class="actions"><button id="${p}Add">${d?'고친 내용 저장':esc(md(date))+' 결정으로 남기기'}</button>${d?`<button class="ghost" id="${p}No">취소</button>`:''}<span class="sub" id="${p}Msg"></span></div></div>`;
+}
+function wireDecForm(d, date){
+  const p = d ? 'e' : 'n'; if (!$(p+'Add')) return;
+  if ($(p+'No')) $(p+'No').onclick = renderBoard;
+  $(p+'Add').onclick = async () => {
+    const x = {id: d ? d.id : undefined, date, what:$(p+'What').value.trim(), why:$(p+'Why').value.trim(), owner:$(p+'Owner').value.trim(), status:$(p+'Status').value};
+    if (!x.what) { $(p+'Msg').textContent = '결정한 것을 적어 주세요.'; return; }
+    $(p+'Msg').textContent = '저장 중…';
+    const r = await call({action:'decision', decision:x});
+    if (!r.ok) { $(p+'Msg').textContent = r.error; return; }
+    if (d) Object.assign(d, x, {by:r.by, editedBy:r.editedBy}); else S.decisions.push({...x, id:r.id, team:S.team, by:S.name, editedBy:'', savedAt:new Date().toISOString()});
+    renderBoard();
+  };
 }
 function alertMsg(t){ const m = document.createElement('div'); m.className = 'msg err'; m.textContent = t; $('boardOut').prepend(m); }
 
@@ -502,7 +578,7 @@ function renderMine(){
   if (!rows.length) { $('mineOut').innerHTML = '<div class="box">아직 쓴 기록이 없습니다.</div>'; return; }
   const n = rows.length, done = rows.filter(x => x[2] && x[2].data.result==='채웠다').length;
   let h = `<div class="box tint">기록한 날 <b>${n}</b>일 · 완료 기준을 채운 날 <b>${done}</b>일 · 역량 키워드: ${[...new Set(rows.map(x=>x[2]&&x[2].data.keyword).filter(Boolean))].map(esc).join(' · ') || '—'}</div>`;
-  h += `<div class="scroll"><table><tr><th>날짜</th><th>오늘 할 것</th><th>결과</th><th>판단 기준</th><th>포트폴리오 한 줄</th><th>받은 코멘트</th></tr>${rows.map(([d,am,pm])=>`<tr>
+  h += `<div class="scroll"><table><tr><th>날짜</th><th>오늘 할 것</th><th>결과</th><th>판단 기준</th><th>포트폴리오 한 줄</th><th>코멘트</th></tr>${rows.map(([d,am,pm])=>`<tr>
     <td>${md(d.date)}</td><td>${am?linkify(am.data.today):''}</td><td>${pm&&pm.data.result?`<span class="badge ${badgeCls(pm.data.result)}">${esc(pm.data.result)}</span>`:''}</td>
     <td>${pm?linkify(pm.data.judgment||''):''}</td><td>${pm?linkify(pm.data.oneline||''):''}</td><td>${cmtsOn(d.date).map(c=>`<b>${esc(c.by)}</b> ${linkify(c.text)}`).join('<br>')}</td></tr>`).join('')}</table></div>
     <div class="actions"><button class="ghost" id="copyMine">포트폴리오 한 줄 · 판단 기준 모두 복사</button><span class="sub" id="copyMsg"></span></div>`;
@@ -514,62 +590,57 @@ function renderMine(){
 }
 
 /* ---------- 운영 (운영진 · 강사) ---------- */
-$('aload').onclick = async () => {
-  S.adminCode = $('acode').value.trim();
-  const r = await call({action:'staff', staff:S.adminCode});
-  if (!r.ok) { $('adminOut').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
-  sessionStorage.setItem('bg-staff', S.adminCode);
+async function loadAdmin(){
+  const L = BG.getLogin();
+  if (!L || L.kind === 'learner') {
+    $('adminLogin').innerHTML = `<div class="box">${L ? `<b>${esc(L.name)}</b>님은 학습자 계정이에요. ` : ''}운영진 · 강사 계정으로 로그인해야 열립니다.<div class="actions"><button id="aIn" type="button">운영진 · 강사로 로그인</button></div></div>`;
+    $('adminOut').innerHTML = '';
+    $('aIn').onclick = async () => { const x = await BG.require({staff:true}); if (x) loadAdmin(); };
+    return;
+  }
+  $('adminLogin').innerHTML = ''; $('adminOut').innerHTML = '<p class="sub">불러오는 중…</p>';
+  const r = await call({action:'staff'});
+  if (!r.ok) { $('adminOut').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; if (r.relogin) loadAdmin(); return; }
   S.admin = r; if (!S.days.length) { S.days = r.days && r.days.length ? r.days : DEFAULT_DAYS; S.today = r.today || kstToday(); }
   if (!S.sel) S.sel = defaultSel();
   renderAdmin();
-};
+}
 function renderAdmin(){
-  const A = S.admin; if (!A) { if (sessionStorage.getItem('bg-staff') && !$('acode').value) { $('acode').value = sessionStorage.getItem('bg-staff'); $('aload').click(); } return; }
+  const A = S.admin; if (!A) { loadAdmin(); return; }
   const ent = (d,s,t,n) => A.entries.find(e => e.date===d && e.slot===s && e.team===t && e.name===n);
   const cm = (d,t,target) => A.comments.filter(c => c.date===d && c.team===t && c.target===target);
   const past = S.days.filter(d => d.date <= S.today), cols = past.length ? past : S.days.slice(0,4);
-  let h = `<div class="actions" style="margin-top:0"><span><b>${esc(A.who)}</b>님으로 열었어요${A.role==='admin'?' (강사)':''}</span><button class="ghost" id="csv">CSV 내려받기</button><span class="sub">기록 ${A.entries.length}건 · 결정 ${A.decisions.length}건 · 코멘트 ${A.comments.length}건</span></div>`;
+  let h = `<div class="actions" style="margin-top:0"><span><b>${esc(A.who)}</b>님으로 열었어요 (${A.role==='admin'?'강사':'운영진'})</span><button class="ghost" id="csv">CSV 내려받기</button><span class="sub">기록 ${A.entries.length}건 · 결정 ${A.decisions.length}건 · 코멘트 ${A.comments.length}건</span></div>`;
   const sos = A.entries.filter(e => e.slot==='아침' && e.data.sos && e.date===S.today);
   h += `<h2>오늘 SOS</h2>${sos.length ? '<ul class="list">'+sos.map(e=>`<li><b>${esc(e.team)} ${esc(e.name)}</b> · ${linkify(e.data.block||e.data.today||'')}</li>`).join('')+'</ul>' : '<p class="empty">없음</p>'}`;
+  const replies = A.comments.filter(c => c.role === '학습자').sort((a,b) => b.at.localeCompare(a.at)).slice(0, 8);
+  if (replies.length) h += `<h2>학습자 답글 <span class="sub" style="font-weight:400;font-size:14px">최근 ${replies.length}개</span></h2><ul class="list">${replies.map(c=>`<li><b>${esc(c.team)} ${esc(c.by)}</b> · ${md(c.date)} · ${linkify(c.text)}</li>`).join('')}</ul>`;
   h += `<h2>작성 현황</h2><p class="sub">파랑 = 아침, 빨강 = 저녁, 💬 = 코멘트 있음 · 팀 신호등은 팀 합의의 마감 신호등</p><div class="scroll"><table class="grid"><tr><th>이름</th>${cols.map(d=>`<th>${md(d.date).replace(/ \(.\)/,'')}</th>`).join('')}</tr>`;
   Object.keys(A.roster).forEach(t => {
     h += `<tr><td colspan="${cols.length+1}" style="background:var(--tint);font-weight:700">${esc(t)}</td></tr>`;
     h += `<tr><td class="sub">팀 신호등</td>${cols.map(d=>{const td=A.teamDays.find(x=>x.team===t&&x.date===d.date);const v=td&&td.data.signal;return `<td>${v?`<span class="badge ${badgeCls(v)}">${esc(v)}</span>`:''}${cm(d.date,t,'팀 전체').length?'💬':''}</td>`;}).join('')}</tr>`;
     A.roster[t].forEach(n => { h += `<tr><td>${esc(n)}</td>${cols.map(d=>`<td><span class="cell"><i class="dot ${ent(d.date,'아침',t,n)?'am':''}"></i><i class="dot ${ent(d.date,'저녁',t,n)?'pm':''}"></i>${cm(d.date,t,n).length?'💬':''}</span></td>`).join('')}</tr>`; });
   });
-  h += `</table></div><h2>팀별 기록 보기 · 코멘트</h2><p class="sub">코멘트는 필요할 때만 남깁니다. 개인 코멘트는 그 사람에게만, 팀 코멘트는 팀원 모두에게 보입니다.</p>
+  h += `</table></div><h2>팀별 기록 보기 · 코멘트</h2><p class="sub">코멘트는 필요할 때만 남깁니다. 개인 코멘트는 그 사람에게만, 팀 코멘트는 팀원 모두에게 보입니다. 내가 쓴 코멘트는 ✎ 로 고칠 수 있습니다.</p>
     <div class="row"><div><label>팀</label><select id="aTeam">${Object.keys(A.roster).map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
     <div><label>날짜</label><select id="aDate">${S.days.map(d=>`<option value="${d.date}" ${d.date===S.sel?'selected':''}>${md(d.date)} ${esc(d.title)}</option>`).join('')}</select></div></div><div id="aView"></div>`;
   $('adminOut').innerHTML = h;
   $('csv').onclick = () => downloadCsv(A);
-  const box = (t, d, target) => `<div class="cmts">${cm(d,t,target).map(c=>`<div class="cmt"><small>${esc(c.by)} · ${new Date(c.at).toLocaleString('ko-KR')} ${(c.by===A.who||A.role==='admin')?`<button class="small ghost" data-del="${esc(c.id)}">지우기</button>`:''}</small>${linkify(c.text)}</div>`).join('')}
-    <textarea placeholder="${target==='팀 전체'?'팀 전체에게 남길 코멘트':esc(target)+'님에게 남길 코멘트'} (선택)" data-ct="${esc(target)}"></textarea><div class="actions" style="margin-top:6px"><button class="small" data-cadd="${esc(target)}">코멘트 남기기</button><span class="sub" data-cm="${esc(target)}"></span></div></div>`;
+  const box = (t, d, target) => cmtBox(cm(d,t,target), A.who, {team:t, date:d, target, canAdd:true, canDel:A.role==='admin',
+    placeholder: target==='팀 전체' ? '팀 전체에게 남길 코멘트 (선택)' : target+'님에게 남길 코멘트 (선택)'});
   const show = () => {
     const t = $('aTeam').value, d = $('aDate').value, day = dayOf(d), td = A.teamDays.find(x=>x.team===t&&x.date===d);
-    let v = `<div class="box tint"><h3>${esc(t)} 팀 합의</h3>${td ? viewKv(TEAMDAY, td.data, day) : '<p class="empty">아직 없음</p>'}<b style="font-size:14px">팀 전체 코멘트</b>${box(t,d,'팀 전체')}</div>`;
+    let v = `<div class="box tint"><h3>${esc(t)} 팀 합의</h3>${td ? viewKv(TEAMDAY, td.data, day) + `<p class="by">처음 쓴 사람 ${esc(td.firstBy||td.by)}${td.by!==(td.firstBy||td.by)?' · 마지막 수정 '+esc(td.by):''}</p>` : '<p class="empty">아직 없음</p>'}<b style="font-size:14px">팀 전체 코멘트</b>${box(t,d,'팀 전체')}</div>`;
     v += A.roster[t].map(n => {
       const am = ent(d,'아침',t,n), pm = ent(d,'저녁',t,n);
-      return `<div class="box"><h3>${esc(n)}</h3><div class="two">${[['아침',am,MORNING],['저녁',pm,EVENING]].map(([s,e,f])=>`<div class="card"><b>${s}</b>${e?viewKv(f,e.data,day):'<p class="empty">안 씀</p>'}</div>`).join('')}</div><b style="font-size:14px">${esc(n)}님에게 코멘트</b>${box(t,d,n)}</div>`;
+      return `<div class="box"><h3>${esc(n)}</h3><div class="two">${[['아침',am,MORNING],['저녁',pm,EVENING]].map(([s,e,f])=>`<div class="card"><b>${s}</b>${e?viewKv(f,e.data,day)+`<p class="by">저장 ${when(e.savedAt)}</p>`:'<p class="empty">안 씀</p>'}</div>`).join('')}</div><b style="font-size:14px">${esc(n)}님에게 코멘트</b>${box(t,d,n)}</div>`;
     }).join('');
     $('aView').innerHTML = v;
-    $('aView').querySelectorAll('[data-cadd]').forEach(b => b.onclick = async () => {
-      const target = b.dataset.cadd, ta = [...$('aView').querySelectorAll('textarea')].find(x => x.dataset.ct===target), m = [...$('aView').querySelectorAll('[data-cm]')].find(x => x.dataset.cm===target);
-      if (!ta.value.trim()) { m.textContent = '코멘트를 적어 주세요.'; return; }
-      b.disabled = true; m.textContent = '저장 중…';
-      const r = await call({action:'commentAdd', staff:S.adminCode, team:t, date:d, target, text:ta.value.trim()});
-      b.disabled = false;
-      if (!r.ok) { m.textContent = r.error; return; }
-      A.comments.push({id:r.id, date:d, team:t, target, by:r.by, text:ta.value.trim(), at:r.at}); show();
-    });
-    $('aView').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      const r = await call({action:'commentDelete', staff:S.adminCode, id:b.dataset.del});
-      if (r.ok) { A.comments = A.comments.filter(c => c.id !== b.dataset.del); show(); } else b.textContent = r.error;
-    });
+    wireCmts($('aView'), A.comments, show);
   };
   $('aTeam').onchange = show; $('aDate').onchange = show; show();
 }
 function downloadCsv(A){
-  const keys = [...MORNING, ...EVENING].map(f => f.k);
   const head = ['날짜','구분','팀','이름','저장시각', ...[...MORNING.map(f=>'아침:'+f.label), ...EVENING.map(f=>'저녁:'+f.label)]];
   const q = v => `"${String(v==null?'':v).replace(/"/g,'""')}"`;
   const lines = [head.map(q).join(',')];
@@ -577,44 +648,38 @@ function downloadCsv(A){
     const vals = [...MORNING.map(f => e.slot==='아침' ? e.data[f.k] : ''), ...EVENING.map(f => e.slot==='저녁' ? e.data[f.k] : '')];
     lines.push([e.date, e.slot, e.team, e.name, e.savedAt, ...vals].map(q).join(','));
   });
-  lines.push('', ['결정번호','날짜','팀','결정','이유·근거','담당','상태','남긴 사람'].map(q).join(','));
-  A.decisions.forEach(d => lines.push([d.id,d.date,d.team,d.what,d.why,d.owner,d.status,d.by].map(q).join(',')));
-  lines.push('', ['코멘트번호','날짜','팀','대상','작성자','내용','시각'].map(q).join(','));
-  A.comments.forEach(c => lines.push([c.id,c.date,c.team,c.target,c.by,c.text,c.at].map(q).join(',')));
+  lines.push('', ['결정번호','날짜','팀','결정','이유·근거','담당','상태','남긴 사람','마지막 수정'].map(q).join(','));
+  A.decisions.forEach(d => lines.push([d.id,d.date,d.team,d.what,d.why,d.owner,d.status,d.by,d.editedBy].map(q).join(',')));
+  lines.push('', ['코멘트번호','날짜','팀','대상','작성자','구분','내용','시각','고친 시각'].map(q).join(','));
+  A.comments.forEach(c => lines.push([c.id,c.date,c.team,c.target,c.by,c.role,c.text,c.at,c.editedAt].map(q).join(',')));
   const blob = new Blob(['\ufeff'+lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `팀랩업_${kstToday()}.csv`; a.click();
 }
 
 /* ---------- 탭 ---------- */
 function render(){
-  document.querySelectorAll('.top a[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab===S.tab));
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id==='t-'+S.tab));
-  if (S.tab === 'admin') { $('loginView').hidden = true; $('appView').hidden = false; $('nav').style.display = S.name ? '' : 'none'; renderAdmin(); if (S.name) renderNav(); return; }
-  $('nav').style.display = '';
+  if (S.tab === 'admin') {
+    $('loginView').hidden = true; $('appView').hidden = false;
+    $('appView').classList.add('solo');   // 운영 화면은 왼쪽 날짜 바 없이 넓게
+    renderAdmin(); return;
+  }
+  $('appView').classList.remove('solo');
   if (!S.name) { $('appView').hidden = true; $('loginView').hidden = false; return; }
-  renderNav();
+  enter(); renderNav();
   if (S.tab === 'wrap') { renderBanner(); renderDays(); }
   if (S.tab === 'board') renderBoard();
   if (S.tab === 'mine') renderMine();
 }
 function route(){ const t = location.hash.slice(1); S.tab = ['wrap','board','mine','admin'].includes(t) ? t : 'wrap'; render(); }
-document.querySelectorAll('.top a[data-tab]').forEach(a => a.onclick = () => { location.hash = a.dataset.tab; });
 window.addEventListener('hashchange', route);
 
 (async function init(){
   BG.menu();
   $('mock').hidden = !!API;
-  const saved = BG.getLogin() || JSON.parse(localStorage.getItem('baeumgyeol-wrapup-login') || 'null');
-  if (saved && saved.code) {
-    try {
-      const a = await BG.ensure(saved.code);
-      if (!a.ok) throw new Error(a.error);
-      await loadTeam(a.code, saved.name);
-      if (saved.name && S.members.includes(saved.name)) { S.name = saved.name; S.sel = defaultSel(); BG.setLogin({code:a.code, team:S.team, name:S.name}); }
-      else $('lcode').value = a.code;
-    } catch(e) { BG.setLogin(null); }
-  }
-  if (S.name) enter();
+  const L = BG.getLogin();
+  if (L && L.kind === 'learner') { try { await loadTeam(); S.sel = defaultSel(); } catch(e) { $('lmsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; } }
+  else if (L && location.hash !== '#admin') history.replaceState(null, '', '#admin');   // 운영진 · 강사는 운영 화면으로
   route();
 })();
 </script>

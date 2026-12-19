@@ -1,12 +1,16 @@
 /**
- * 배움결 과정 홈 · 팀 랩업 — Apps Script 백엔드 (공통 팀코드의 원본 시트)
+ * 배움결 과정 홈 · 팀 랩업 — Apps Script 백엔드 (로그인과 팀 정보의 원본 시트)
+ *
+ * 로그인: 이름이 ID입니다. 처음 들어올 때 비밀번호를 정하고, 그 뒤로는 이름 + 비밀번호로 들어옵니다.
+ *   학습자 = '명단' 탭, 운영진·강사 = '운영진' 탭. 비밀번호를 잊으면 과정 홈 Admin(강사)에서 초기화합니다.
+ *   운영진·강사는 처음 비밀번호를 정할 때 '처음 코드'가 한 번 더 필요합니다(아무나 강사 계정을 먼저 차지하지 못하게).
  *
  * 시트(setup()이 만들고, 다시 실행하면 빠진 탭·칸만 채웁니다)
  *   설정   : key | value | 메모
- *   팀     : 팀 | 팀코드 | 고객사 | 코드 변경 필요(Y/N) | 슬랙 웹훅(선택)
- *            ← 랩업·Gate·모의 신고가 모두 이 팀코드를 씁니다(Gate·모의 신고는 TEAM_SHEET_ID로 이 시트를 읽음)
- *   명단   : 이름 | 팀            ← 학습자 이름은 여기에만 둡니다(저장소에 넣지 않음)
- *   운영진 : 이름 | 코드          ← 랩업 코멘트를 남길 수 있는 계정
+ *   팀     : 팀 | 팀코드(자동) | 고객사 | (안 씀) | 슬랙 웹훅(선택)
+ *            ← 팀코드는 Gate·모의 신고가 팀을 알아보는 내부 값입니다. 학습자는 로그인만 하면 되고 코드를 몰라도 됩니다.
+ *   명단   : 이름 | 팀 | 비밀번호(자동) | 마지막 접속        ← 학습자 이름은 여기에만 둡니다(저장소에 넣지 않음)
+ *   운영진 : 이름 | 역할(운영진/강사) | 비밀번호(자동) | 처음 코드
  *   일정   : 날짜(YYYY-MM-DD) | 구분 | 주요 내용 | 오늘의 질문
  *   기록   : 개인 기록 1건(사람 × 날짜 × 아침/저녁) = 1행
  *   팀합의 : 팀 × 날짜 = 1행
@@ -23,14 +27,17 @@ const SITE = 'https://ai-hrd.visioncampus.co.kr';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
   DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료' };
 const H = {
-  TEAMS: ['팀', '팀코드', '고객사', '코드 변경 필요(Y/N)', '슬랙 웹훅(선택)'],
+  TEAMS: ['팀', '팀코드(자동)', '고객사', '(안 씀)', '슬랙 웹훅(선택)'],
+  ROSTER: ['이름', '팀', '비밀번호(자동)', '마지막 접속'],
+  STAFF: ['이름', '역할(운영진/강사)', '비밀번호(자동)', '처음 코드'],
   ENTRIES: ['키', '날짜', '구분', '팀', '이름', '내용(JSON)', '저장시각', '(예전 코멘트)', '(예전 코멘트 시각)'],
-  TEAMDAY: ['키', '날짜', '팀', '내용(JSON)', '마지막 수정', '저장시각'],
-  DECISIONS: ['결정번호', '날짜', '팀', '결정', '이유·근거', '담당', '상태', '작성자', '저장시각'],
-  COMMENTS: ['번호', '날짜', '팀', '대상', '작성자', '내용', '시각'],
+  TEAMDAY: ['키', '날짜', '팀', '내용(JSON)', '마지막 수정', '저장시각', '처음 쓴 사람'],
+  DECISIONS: ['결정번호', '날짜', '팀', '결정', '이유·근거', '담당', '상태', '남긴 사람', '저장시각', '마지막 수정'],
+  COMMENTS: ['번호', '날짜', '팀', '대상', '작성자', '내용', '시각', '작성자 구분', '수정시각'],
   MATERIALS: ['날짜', '제목', '형식', '링크', '메모', '번호']
 };
 const TEAM_ALL = '팀 전체';
+const TOKEN_DAYS = 60;
 
 const DEFAULT_DAYS = [
   ['2026-12-21', 'P4', 'D1 입사 첫날 · 문제 가설 · 인터뷰 · 요구분석 (G1)', '의뢰 메일의 "증상"과 내가 세운 "진짜 문제" 가설은 무엇이 다른가?'],
@@ -63,37 +70,58 @@ const DEFAULT_DAYS = [
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   ss.setSpreadsheetTimeZone(TZ);
+  secret_();
+  touchDrive_();
   const cfg = sheet_(SH.CFG);
   if (cfg.getLastRow() === 0) cfg.appendRow(['key', 'value', '메모']);
   const want = [
-    ['ADMIN_CODE', 'change-me', '강사(관리자) 코드. 과정 홈 Admin · 랩업 운영 화면. change-me면 막혀 있음'],
+    ['ADMIN_CODE', 'change-me', '강사 코드(예비용). 로그인과 별도로 Admin을 열 때 씁니다. change-me면 막혀 있음'],
     ['OPEN', 'Y', 'N이면 저장을 받지 않음(읽기는 됨)'],
     ['ALLOW_FUTURE', 'N', 'Y면 오늘 이후 날짜에도 쓸 수 있음(사전 점검용)'],
     ['NOTICE', '', '과정 홈 맨 위에 띄울 한 줄 공지(비우면 안 보임)'],
-    ['SLACK_WEBHOOK', '', '(선택) 전체·운영 채널 Incoming Webhook URL. SOS와 아침·마감 알림이 여기로 갑니다']
+    ['SLACK_WEBHOOK', '', '(선택) 전체·운영 채널 Incoming Webhook URL. SOS와 아침·마감 알림이 여기로 갑니다'],
+    ['MATERIALS_FOLDER_ID', '', '학습자 자료 드라이브 폴더 ID(주소의 folders/ 뒤). 과정 홈 Admin의 자료 넣기 창에서 이 폴더를 둘러봅니다']
   ];
   const have = cfg.getDataRange().getValues().map(r => String(r[0]));
   want.forEach(w => { if (have.indexOf(w[0]) < 0) cfg.appendRow(w); });
 
+  /* 팀: 팀코드는 내부 값. 누구나 아는 처음 코드(team1-code 등)는 무작위로 바꿉니다. */
   const teams = sheet_(SH.TEAMS);
   if (teams.getLastRow() === 0) {
     teams.appendRow(H.TEAMS);
     teams.getRange(2, 1, 4, 5).setValues([
-      ['1팀', 'team1-code', '한결생활', 'Y', ''],
-      ['2팀', 'team2-code', '코드스텝아카데미', 'Y', ''],
-      ['3팀', 'team3-code', '푸른내일청소년재단', 'Y', ''],
-      ['4팀', 'team4-code', '브루앤코', 'Y', '']
+      ['1팀', '', '한결생활', '', ''], ['2팀', '', '코드스텝아카데미', '', ''],
+      ['3팀', '', '푸른내일청소년재단', '', ''], ['4팀', '', '브루앤코', '', '']
     ]);
-  } else if (teams.getLastColumn() < 5) {
-    teams.getRange(1, 4, 1, 2).setValues([[H.TEAMS[3], H.TEAMS[4]]]);
-    if (teams.getLastRow() > 1) teams.getRange(2, 4, teams.getLastRow() - 1, 1).setValue('Y');
   }
+  teams.getRange(1, 1, 1, 5).setValues([H.TEAMS]);
   teams.getRange('B:B').setNumberFormat('@');
+  if (teams.getLastRow() > 1) {
+    const n = teams.getLastRow() - 1, vals = teams.getRange(2, 1, n, 4).getValues();
+    vals.forEach(r => { if (r[0] && (!String(r[1]).trim() || /^team\d-code$/i.test(String(r[1]).trim()))) r[1] = randCode_(); r[3] = ''; });
+    teams.getRange(2, 1, n, 4).setValues(vals);
+  }
 
   const roster = sheet_(SH.ROSTER);
-  if (roster.getLastRow() === 0) { roster.appendRow(['이름', '팀']); roster.appendRow(['(여기에 이름)', '1팀']); }
+  if (roster.getLastRow() === 0) { roster.appendRow(H.ROSTER); roster.appendRow(['(여기에 이름)', '1팀', '', '']); }
+  else roster.getRange(1, 1, 1, 4).setValues([H.ROSTER]);
+  roster.setFrozenRows(1);
+
   const staff = sheet_(SH.STAFF);
-  if (staff.getLastRow() === 0) { staff.appendRow(['이름', '코드']); staff.appendRow(['(운영진 이름)', 'change-me']); }
+  const ac = config_().ADMIN_CODE;
+  if (staff.getLastRow() === 0) staff.appendRow(H.STAFF);
+  else if (String(staff.getRange(1, 2).getValue()).trim() === '코드') {
+    /* 예전 형식(이름 | 코드) → 새 형식. 예전 코드는 '처음 코드'로 옮깁니다. */
+    const n = staff.getLastRow() - 1;
+    if (n > 0) {
+      const old = staff.getRange(2, 1, n, 2).getValues();
+      staff.getRange(2, 1, n, 4).setValues(old.map(r => [r[0], '운영진', '', String(r[1]) === 'change-me' ? '' : r[1]]));
+    }
+  }
+  staff.getRange(1, 1, 1, 4).setValues([H.STAFF]);
+  staff.getRange('D:D').setNumberFormat('@');
+  staff.setFrozenRows(1);
+  if (!rows_(SH.STAFF).some(r => String(r[1]).trim() === '강사')) staff.appendRow(['강사', '강사', '', ac && ac !== 'change-me' ? ac : '']);
 
   const days = sheet_(SH.DAYS);
   if (days.getLastRow() === 0) {
@@ -104,6 +132,7 @@ function setup() {
   [[SH.ENTRIES, H.ENTRIES], [SH.TEAMDAY, H.TEAMDAY], [SH.DECISIONS, H.DECISIONS], [SH.COMMENTS, H.COMMENTS]].forEach(([n, h]) => {
     const s = sheet_(n);
     if (s.getLastRow() === 0) { s.getRange('A:C').setNumberFormat('@'); s.appendRow(h); s.setFrozenRows(1); }
+    else s.getRange(1, 1, 1, h.length).setValues([h]);
   });
   const mat = sheet_(SH.MATERIALS);
   if (mat.getLastRow() === 0) { mat.getRange('A:A').setNumberFormat('@'); mat.appendRow(H.MATERIALS); mat.setFrozenRows(1); }
@@ -153,6 +182,7 @@ function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
 function parse_(s) { try { return JSON.parse(s || '{}'); } catch (e) { return {}; } }
 function newId_(p) { return p + Utilities.formatDate(new Date(), TZ, 'MMddHHmmss') + Math.floor(Math.random() * 90 + 10); }
 function json_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
+function randCode_() { return 't' + Utilities.getUuid().replace(/-/g, '').slice(0, 14); }
 
 function slack_(url, text) {
   url = String(url || '').trim();
@@ -178,11 +208,13 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents || '{}');
     const fn = {
-      auth: auth_, changeCode: changeCode_, team: teamData_, save: saveEntry_, teamSave: saveTeamDay_, decision: saveDecision_,
-      staff: staffData_, admin: staffData_, commentAdd: commentAdd_, commentDelete: commentDelete_,
-      hubAdmin: hubAdmin_, materialSave: materialSave_, materialDelete: materialDelete_, setTeamCode: setTeamCode_
+      login: login_, me: me_, changePw: changePw_,
+      team: teamData_, save: saveEntry_, teamSave: saveTeamDay_, decision: saveDecision_,
+      staff: staffData_, admin: staffData_, commentAdd: commentAdd_, commentEdit: commentEdit_, commentDelete: commentDelete_,
+      hubAdmin: hubAdmin_, materialSave: materialSave_, materialDelete: materialDelete_, resetPw: resetPw_,
+      driveList: driveList_, driveInfo: driveInfo_, driveShare: driveShare_
     }[b.action];
-    if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다.' });
+    if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
     return json_(fn(b));
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -203,8 +235,9 @@ function days_() {
 }
 function teams_() {
   return rows_(SH.TEAMS).filter(r => r[0]).map((r, i) => ({ row: i + 2, team: String(r[0]).trim(), code: String(r[1]).trim(),
-    client: String(r[2] || ''), mustChange: String(r[3] || '').trim().toUpperCase() === 'Y', webhook: String(r[4] || '').trim() }));
+    client: String(r[2] || ''), webhook: String(r[4] || '').trim() }));
 }
+function teamOf_(team) { return teams_().find(t => t.team === team) || null; }
 function materials_(withLocked) {
   const today = today_();
   return rows_(SH.MATERIALS).filter(r => r[1]).map(r => {
@@ -222,23 +255,8 @@ function publicInfo_() {
   return { days: days_(), teams: teams_().map(t => ({ team: t.team, client: t.client })), materials: materials_(false),
     notice: c.NOTICE || '', open: c.OPEN !== 'N', today: today_(), allowFuture: c.ALLOW_FUTURE === 'Y' };
 }
-function teamByCode_(code) {
-  if (!code) return null;
-  return teams_().find(t => t.code && t.code === String(code).trim()) || null;
-}
 function members_(team) {
   return rows_(SH.ROSTER).filter(r => r[0] && String(r[1]).trim() === team).map(r => String(r[0]).trim());
-}
-function isAdmin_(code) {
-  const c = config_();
-  return !!code && c.ADMIN_CODE && c.ADMIN_CODE !== 'change-me' && String(code).trim() === c.ADMIN_CODE;
-}
-/** 운영진 코드 → 이름. 관리자 코드도 운영진으로 봅니다('강사'). */
-function staffName_(code) {
-  if (!code) return '';
-  if (isAdmin_(code)) return '강사';
-  const hit = rows_(SH.STAFF).find(r => r[0] && String(r[1]).trim() && String(r[1]).trim() !== 'change-me' && String(r[1]).trim() === String(code).trim());
-  return hit ? String(hit[0]).trim() : '';
 }
 function canWrite_(date) {
   const c = config_();
@@ -247,47 +265,142 @@ function canWrite_(date) {
   if (c.ALLOW_FUTURE !== 'Y' && date > today_()) return '아직 오지 않은 날짜에는 쓸 수 없습니다.';
   return '';
 }
-function authTeam_(b) {
-  const t = teamByCode_(b.code);
-  if (!t) return { error: '팀코드가 맞지 않습니다. 팀원에게 바뀐 코드를 물어보세요.' };
-  if (b.name !== undefined && members_(t.team).indexOf(String(b.name)) < 0) return { error: '팀 명단에 없는 이름입니다.' };
-  return { team: t };
+
+/* ---------- 계정 · 로그인 ---------- */
+
+function secret_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('SECRET', s); }
+  return s;
 }
-
-/* ---------- 팀코드 (랩업 · Gate · 모의 신고 공통) ---------- */
-
-function auth_(b) {
-  const a = authTeam_({ code: b.code });
-  if (a.error) return { ok: false, error: a.error };
-  return { ok: true, team: a.team.team, client: a.team.client, members: members_(a.team.team), mustChange: a.team.mustChange };
+function hex_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
+    .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
 }
+function pwHash_(name, pw) { return 'h1:' + hex_(secret_() + '|' + name + '|' + pw); }
+const baseName_ = n => String(n || '').replace(/\s+/g, '').replace(/[①②③④⑤ABCabc0-9()]+$/, '');
 
-function validNewCode_(newCode, exceptTeam) {
-  newCode = String(newCode || '').trim();
-  if (!/^[0-9A-Za-z가-힣_-]{4,20}$/.test(newCode)) return '새 코드는 4~20자, 글자·숫자·-·_ 만 씁니다.';
-  if (/^team\d-code$/i.test(newCode)) return '처음 코드와 다른 코드를 정해 주세요.';
-  if (teams_().some(t => t.team !== exceptTeam && t.code === newCode)) return '다른 코드를 정해 주세요.';
+/** 모든 계정: 학습자(명단) + 운영진·강사(운영진) */
+function accounts_() {
+  const out = [];
+  rows_(SH.ROSTER).forEach((r, i) => {
+    const name = String(r[0] || '').trim();
+    if (name && name.charAt(0) !== '(') out.push({ sheet: SH.ROSTER, row: i + 2, name: name, kind: 'learner', role: '학습자',
+      team: String(r[1] || '').trim(), hash: String(r[2] || '').trim(), last: iso_(r[3]) });
+  });
+  rows_(SH.STAFF).forEach((r, i) => {
+    const name = String(r[0] || '').trim();
+    if (name && name.charAt(0) !== '(') out.push({ sheet: SH.STAFF, row: i + 2, name: name, kind: String(r[1]).trim() === '강사' ? 'admin' : 'staff',
+      role: String(r[1]).trim() === '강사' ? '강사' : '운영진', hash: String(r[2] || '').trim(), first: String(r[3] || '').trim() });
+  });
+  return out;
+}
+function setHash_(acct, hash) { sheet_(acct.sheet).getRange(acct.row, 3).setValue(hash); }
+
+function token_(a) {
+  const exp = Date.now() + TOKEN_DAYS * 864e5;
+  const body = Utilities.base64EncodeWebSafe(JSON.stringify({ n: a.name, k: a.kind, e: exp }), Utilities.Charset.UTF_8);
+  return body + '.' + hex_(secret_() + '|' + body + '|' + a.hash).slice(0, 40);
+}
+/** 토큰 → 계정. 비밀번호를 바꾸거나 초기화하면 예전 토큰은 쓸 수 없습니다. */
+function who_(token) {
+  token = String(token || '');
+  const dot = token.indexOf('.');
+  if (dot < 0) return null;
+  const body = token.slice(0, dot), sig = token.slice(dot + 1);
+  let p;
+  try { p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(body)).getDataAsString('UTF-8')); } catch (e) { return null; }
+  if (!p || !p.n || Number(p.e) < Date.now()) return null;
+  const a = accounts_().find(x => x.name === p.n && x.kind === p.k);
+  if (!a || !a.hash) return null;
+  return hex_(secret_() + '|' + body + '|' + a.hash).slice(0, 40) === sig ? a : null;
+}
+function profile_(a) {
+  const out = { ok: true, name: a.name, kind: a.kind, role: a.role };
+  if (a.kind === 'learner') {
+    const t = teamOf_(a.team) || {};
+    out.team = a.team; out.client = t.client || ''; out.teamCode = t.code || '';
+  }
+  return out;
+}
+function validPw_(pw) {
+  pw = String(pw || '');
+  if (pw.length < 4 || pw.length > 40) return '비밀번호는 4~40자로 정해 주세요.';
   return '';
 }
 
-function changeCode_(b) {
-  const t = teamByCode_(b.code);
-  if (!t) return { ok: false, error: '지금 팀코드가 맞지 않습니다.' };
-  const why = validNewCode_(b.newCode, t.team);
-  if (why) return { ok: false, error: why };
-  sheet_(SH.TEAMS).getRange(t.row, 2, 1, 3).setValues([[String(b.newCode).trim(), t.client, 'N']]);
-  return { ok: true, team: t.team, code: String(b.newCode).trim() };
+function login_(b) {
+  const input = String(b.name || '').trim();
+  if (!input) return { ok: false, error: '이름을 넣어 주세요.' };
+  const all = accounts_();
+  let hits = all.filter(a => a.name === input);
+  if (!hits.length) hits = all.filter(a => baseName_(a.name) === baseName_(input));
+  if (!hits.length) return { ok: false, error: '명단에 없는 이름입니다. 강사에게 알려 주세요.' };
+  if (hits.length > 1) return { ok: false, choose: hits.map(a => ({ name: a.name, label: a.name + ' (' + (a.team || a.role) + ')' })),
+    error: '같은 이름이 있어요. 아래에서 골라 주세요.' };
+  const a = hits[0];
+
+  const cache = CacheService.getScriptCache(), ck = 'fail:' + a.name, fails = Number(cache.get(ck) || 0);
+  if (fails >= 8) return { ok: false, error: '비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 하거나 강사에게 초기화를 부탁하세요.' };
+
+  if (!a.hash) {
+    if (b.newPw === undefined) return { ok: false, needSet: true, name: a.name, staff: a.kind !== 'learner' };
+    if (a.kind !== 'learner') {
+      if (!a.first) return { ok: false, error: '운영진 탭에 이 계정의 처음 코드가 없습니다. 강사에게 알려 주세요.' };
+      if (String(b.first || '').trim() !== a.first) { cache.put(ck, String(fails + 1), 600); return { ok: false, needSet: true, name: a.name, staff: true, error: '처음 코드가 맞지 않습니다.' }; }
+    }
+    const why = validPw_(b.newPw);
+    if (why) return { ok: false, needSet: true, name: a.name, staff: a.kind !== 'learner', error: why };
+    a.hash = pwHash_(a.name, String(b.newPw));
+    setHash_(a, a.hash);
+    if (a.kind !== 'learner') sheet_(SH.STAFF).getRange(a.row, 4).setValue('');
+  } else if (pwHash_(a.name, String(b.pw || '')) !== a.hash) {
+    cache.put(ck, String(fails + 1), 600);
+    return { ok: false, error: '비밀번호가 맞지 않습니다. 잊었으면 강사에게 초기화를 부탁하세요.' };
+  }
+  cache.remove(ck);
+  if (a.kind === 'learner') sheet_(SH.ROSTER).getRange(a.row, 4).setValue(new Date());
+  return Object.assign(profile_(a), { token: token_(a), firstTime: b.newPw !== undefined });
 }
 
-function setTeamCode_(b) {
-  if (!isAdmin_(b.admin)) return { ok: false, error: '강사 코드가 맞지 않습니다.' };
-  const t = teams_().find(x => x.team === String(b.team));
-  if (!t) return { ok: false, error: '팀을 찾지 못했습니다.' };
-  const code = String(b.newCode || '').trim();
-  if (!code) return { ok: false, error: '코드를 넣어 주세요.' };
-  if (teams_().some(x => x.team !== t.team && x.code === code)) return { ok: false, error: '다른 팀과 같은 코드입니다.' };
-  sheet_(SH.TEAMS).getRange(t.row, 2, 1, 3).setValues([[code, t.client, b.mustChange ? 'Y' : 'N']]);
-  return { ok: true };
+function me_(b) {
+  const a = who_(b.token);
+  return a ? profile_(a) : { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+}
+
+function changePw_(b) {
+  const a = who_(b.token);
+  if (!a) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+  if (pwHash_(a.name, String(b.pw || '')) !== a.hash) return { ok: false, error: '지금 비밀번호가 맞지 않습니다.' };
+  const why = validPw_(b.newPw);
+  if (why) return { ok: false, error: why };
+  a.hash = pwHash_(a.name, String(b.newPw));
+  setHash_(a, a.hash);
+  return Object.assign(profile_(a), { token: token_(a) });
+}
+
+/** 강사 확인: 강사 계정 토큰, 또는 설정의 ADMIN_CODE(예비용) */
+function isAdmin_(b) {
+  const a = who_(b.token);
+  if (a && a.kind === 'admin') return true;
+  const c = config_(), code = String(b.admin || '').trim();
+  return !!code && c.ADMIN_CODE && c.ADMIN_CODE !== 'change-me' && code === c.ADMIN_CODE;
+}
+/** 운영진·강사 → 이름. ADMIN_CODE로 열면 '강사'. */
+function staffOf_(b) {
+  const a = who_(b.token);
+  if (a && a.kind !== 'learner') return { name: a.name, role: a.role, admin: a.kind === 'admin' };
+  if (isAdmin_({ admin: b.admin })) return { name: '강사', role: '강사', admin: true };
+  return null;
+}
+function learner_(b) {
+  const a = who_(b.token);
+  if (!a) return { error: '다시 로그인해 주세요.', relogin: true };
+  if (a.kind !== 'learner') return { error: '학습자 계정으로 들어와야 쓸 수 있습니다.' };
+  const t = teamOf_(a.team);
+  if (!t) return { error: '팀 정보가 없습니다. 강사에게 알려 주세요.' };
+  return { me: a, team: t };
 }
 
 /* ---------- 읽기 ---------- */
@@ -299,30 +412,31 @@ function entries_(team) {
 }
 function teamDays_(team) {
   return rows_(SH.TEAMDAY).filter(r => r[0] && (!team || String(r[2]) === team)).map(r => ({
-    date: ymd_(r[1]), team: String(r[2]), data: parse_(r[3]), by: String(r[4] || ''), savedAt: iso_(r[5])
+    date: ymd_(r[1]), team: String(r[2]), data: parse_(r[3]), by: String(r[4] || ''), savedAt: iso_(r[5]), firstBy: String(r[6] || r[4] || '')
   }));
 }
 function decisions_(team) {
   return rows_(SH.DECISIONS).filter(r => r[0] && (!team || String(r[2]) === team)).map(r => ({
     id: String(r[0]), date: ymd_(r[1]), team: String(r[2]), what: String(r[3] || ''), why: String(r[4] || ''),
-    owner: String(r[5] || ''), status: String(r[6] || ''), by: String(r[7] || ''), savedAt: iso_(r[8])
+    owner: String(r[5] || ''), status: String(r[6] || ''), by: String(r[7] || ''), savedAt: iso_(r[8]), editedBy: String(r[9] || '')
   }));
 }
 /** name을 주면 그 팀의 '팀 전체' 코멘트와 그 사람의 코멘트만 */
 function comments_(team, name) {
   return rows_(SH.COMMENTS).filter(r => r[0] && (!team || String(r[2]) === team) &&
     (name === undefined || String(r[3]) === TEAM_ALL || String(r[3]) === name)).map(r => ({
-    id: String(r[0]), date: ymd_(r[1]), team: String(r[2]), target: String(r[3]), by: String(r[4]), text: String(r[5] || ''), at: iso_(r[6])
+    id: String(r[0]), date: ymd_(r[1]), team: String(r[2]), target: String(r[3]), by: String(r[4]), text: String(r[5] || ''),
+    at: iso_(r[6]), role: String(r[7] || '운영진'), editedAt: iso_(r[8])
   }));
 }
 
 function teamData_(b) {
-  const a = authTeam_({ code: b.code });
-  if (a.error) return { ok: false, error: a.error };
-  const team = a.team.team;
-  return Object.assign({ ok: true, team: team, client: a.team.client, members: members_(team), mustChange: a.team.mustChange,
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const team = L.team.team;
+  return Object.assign({ ok: true, me: L.me.name, team: team, client: L.team.client, teamCode: L.team.code, members: members_(team),
     entries: entries_(team), teamDays: teamDays_(team), decisions: decisions_(team),
-    comments: comments_(team, b.name ? String(b.name) : '') }, publicInfo_());
+    comments: comments_(team, L.me.name) }, publicInfo_());
 }
 
 /* ---------- 쓰기 ---------- */
@@ -349,6 +463,12 @@ function deleteByKey_(sheetName, col, key) {
   s.deleteRow(i + 2);
   return true;
 }
+function rowByKey_(sheetName, col, key) {
+  const s = sheet_(sheetName);
+  if (s.getLastRow() < 2) return 0;
+  const i = s.getRange(2, col, s.getLastRow() - 1, 1).getValues().map(r => String(r[0])).indexOf(String(key));
+  return i < 0 ? 0 : i + 2;
+}
 
 function clean_(data) {
   const out = {};
@@ -360,96 +480,139 @@ function clean_(data) {
 }
 
 function saveEntry_(b) {
-  const a = authTeam_(b);
-  if (a.error) return { ok: false, error: a.error };
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const name = L.me.name, team = L.team.team;
   const date = String(b.date || ''), slot = b.slot === '저녁' ? '저녁' : '아침';
   const why = canWrite_(date);
   if (why) return { ok: false, error: why };
-  const key = [date, slot, a.team.team, b.name].join('|');
+  const key = [date, slot, team, name].join('|');
   const data = clean_(b.data);
-  const old = upsert_(SH.ENTRIES, key, [key, date, slot, a.team.team, String(b.name), JSON.stringify(data), new Date(), undefined, undefined]);
+  const old = upsert_(SH.ENTRIES, key, [key, date, slot, team, name, JSON.stringify(data), new Date(), undefined, undefined]);
   if (slot === '아침' && data.sos === true && !(old && parse_(old[5]).sos === true)) {
-    slack_(config_().SLACK_WEBHOOK, `:sos: ${a.team.team} ${b.name} — ${data.block || data.today || '도움 요청'}`);
+    slack_(config_().SLACK_WEBHOOK, `:sos: ${team} ${name} — ${data.block || data.today || '도움 요청'}`);
   }
   return { ok: true, savedAt: new Date().toISOString() };
 }
 
 function saveTeamDay_(b) {
-  const a = authTeam_(b);
-  if (a.error) return { ok: false, error: a.error };
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
   const date = String(b.date || '');
   const why = canWrite_(date);
   if (why) return { ok: false, error: why };
-  const key = [date, a.team.team].join('|');
-  upsert_(SH.TEAMDAY, key, [key, date, a.team.team, JSON.stringify(clean_(b.data)), String(b.name), new Date()]);
-  return { ok: true };
+  const key = [date, L.team.team].join('|');
+  const had = teamDays_(L.team.team).find(x => x.date === date);
+  upsert_(SH.TEAMDAY, key, [key, date, L.team.team, JSON.stringify(clean_(b.data)), L.me.name, new Date(), had ? undefined : L.me.name]);
+  return { ok: true, by: L.me.name, firstBy: had ? had.firstBy : L.me.name };
 }
 
 function saveDecision_(b) {
-  const a = authTeam_(b);
-  if (a.error) return { ok: false, error: a.error };
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
   const d = b.decision || {};
   const date = String(d.date || '');
   const why = canWrite_(date);
   if (why) return { ok: false, error: why };
   if (!String(d.what || '').trim()) return { ok: false, error: '결정 내용을 적어 주세요.' };
-  let id = String(d.id || '');
+  let id = String(d.id || ''), by = L.me.name;
   if (id) {
-    if (!decisions_(a.team.team).some(x => x.id === id)) return { ok: false, error: '우리 팀 결정이 아닙니다.' };
+    const old = decisions_(L.team.team).find(x => x.id === id);
+    if (!old) return { ok: false, error: '우리 팀 결정이 아닙니다.' };
+    by = old.by || by;
   } else id = newId_('D');
   const status = ['합의', '보류', '재논의'].indexOf(d.status) >= 0 ? d.status : '합의';
-  upsert_(SH.DECISIONS, id, [id, date, a.team.team, String(d.what).slice(0, 1000), String(d.why || '').slice(0, 1000),
-    String(d.owner || '').slice(0, 100), status, String(b.name), new Date()]);
-  return { ok: true, id: id };
+  upsert_(SH.DECISIONS, id, [id, date, L.team.team, String(d.what).slice(0, 1000), String(d.why || '').slice(0, 1000),
+    String(d.owner || '').slice(0, 100), status, by, new Date(), by === L.me.name && !d.id ? '' : L.me.name]);
+  return { ok: true, id: id, by: by, editedBy: by === L.me.name && !d.id ? '' : L.me.name };
 }
 
-/* ---------- 운영진 (코멘트) ---------- */
+/* ---------- 운영진 · 코멘트 ---------- */
 
 function staffData_(b) {
-  const code = b.staff || b.admin;
-  const who = staffName_(code);
-  if (!who) return { ok: false, error: '운영진 코드가 맞지 않습니다.' };
+  const s = staffOf_(b);
+  if (!s) return { ok: false, error: '운영진 · 강사 계정으로 들어와야 합니다.' };
   const roster = {};
   teams_().forEach(t => { roster[t.team] = members_(t.team); });
-  return Object.assign({ ok: true, who: who, role: isAdmin_(code) ? 'admin' : 'staff', roster: roster,
+  return Object.assign({ ok: true, who: s.name, role: s.admin ? 'admin' : 'staff', roster: roster,
     entries: entries_(null), teamDays: teamDays_(null), decisions: decisions_(null), comments: comments_(null) }, publicInfo_());
 }
 
+/** 운영진·강사는 아무 팀에, 학습자는 우리 팀 전체 또는 나에게 온 코멘트 자리에 답글을 씁니다. */
+function commenter_(b) {
+  const s = staffOf_(b);
+  if (s) return { name: s.name, role: s.role, admin: s.admin };
+  const L = learner_(b);
+  if (L.error) return null;
+  return { name: L.me.name, role: '학습자', team: L.team.team };
+}
+
 function commentAdd_(b) {
-  const who = staffName_(b.staff);
-  if (!who) return { ok: false, error: '운영진 코드가 맞지 않습니다.' };
-  const t = teams_().find(x => x.team === String(b.team));
+  const w = commenter_(b);
+  if (!w) return { ok: false, error: '다시 로그인해 주세요.', relogin: true };
+  const t = teamOf_(String(w.team || b.team));
   if (!t) return { ok: false, error: '팀을 찾지 못했습니다.' };
   const target = String(b.target || TEAM_ALL);
+  if (w.role === '학습자' && target !== TEAM_ALL && target !== w.name) return { ok: false, error: '내 기록이나 우리 팀에만 남길 수 있습니다.' };
   if (target !== TEAM_ALL && members_(t.team).indexOf(target) < 0) return { ok: false, error: '팀 명단에 없는 이름입니다.' };
   const text = String(b.text || '').trim().slice(0, 1500);
   if (!text) return { ok: false, error: '코멘트를 적어 주세요.' };
   const id = newId_('C'), date = String(b.date || today_());
-  sheet_(SH.COMMENTS).appendRow([id, date, t.team, target, who, text, new Date()]);
-  slack_(t.webhook, `:speech_balloon: ${who}님이 ${target === TEAM_ALL ? t.team + ' 전체' : target + '님'}에게 ${date} 랩업 코멘트를 남겼어요 → ${SITE}/wrapup/`);
-  return { ok: true, id: id, by: who, at: new Date().toISOString() };
+  sheet_(SH.COMMENTS).appendRow([id, date, t.team, target, w.name, text, new Date(), w.role, '']);
+  const dest = target === TEAM_ALL ? t.team + ' 전체' : target + '님';
+  if (w.role === '학습자') slack_(config_().SLACK_WEBHOOK, `:speech_balloon: ${t.team} ${w.name}님이 ${date} 랩업 코멘트를 남겼어요(${dest}) → ${SITE}/wrapup/#admin`);
+  else slack_(t.webhook, `:speech_balloon: ${w.name}님이 ${dest}에게 ${date} 랩업 코멘트를 남겼어요 → ${SITE}/wrapup/`);
+  return { ok: true, id: id, by: w.name, role: w.role, at: new Date().toISOString() };
+}
+
+function commentEdit_(b) {
+  const w = commenter_(b);
+  if (!w) return { ok: false, error: '다시 로그인해 주세요.', relogin: true };
+  const c = comments_(null).find(x => x.id === String(b.id));
+  if (!c) return { ok: false, error: '코멘트를 찾지 못했습니다.' };
+  if (c.by !== w.name) return { ok: false, error: '내가 쓴 코멘트만 고칠 수 있습니다.' };
+  const text = String(b.text || '').trim().slice(0, 1500);
+  if (!text) return { ok: false, error: '코멘트를 적어 주세요.' };
+  const row = rowByKey_(SH.COMMENTS, 1, c.id);
+  sheet_(SH.COMMENTS).getRange(row, 6).setValue(text);
+  sheet_(SH.COMMENTS).getRange(row, 9).setValue(new Date());
+  return { ok: true, editedAt: new Date().toISOString() };
 }
 
 function commentDelete_(b) {
-  const who = staffName_(b.staff);
-  if (!who) return { ok: false, error: '운영진 코드가 맞지 않습니다.' };
+  const w = commenter_(b);
+  if (!w) return { ok: false, error: '다시 로그인해 주세요.', relogin: true };
   const c = comments_(null).find(x => x.id === String(b.id));
   if (!c) return { ok: false, error: '코멘트를 찾지 못했습니다.' };
-  if (c.by !== who && !isAdmin_(b.staff)) return { ok: false, error: '내가 쓴 코멘트만 지울 수 있습니다.' };
+  if (c.by !== w.name && !w.admin) return { ok: false, error: '내가 쓴 코멘트만 지울 수 있습니다.' };
   deleteByKey_(SH.COMMENTS, 1, c.id);
   return { ok: true };
 }
 
-/* ---------- 과정 홈 Admin (자료 · 팀코드) ---------- */
+/* ---------- 과정 홈 Admin (자료 · 계정) ---------- */
 
 function hubAdmin_(b) {
-  if (!isAdmin_(b.admin)) return { ok: false, error: '강사 코드가 맞지 않습니다.' };
+  if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
   return Object.assign(publicInfo_(), { ok: true, materials: materials_(true),
-    teamCodes: teams_().map(t => ({ team: t.team, client: t.client, code: t.code, mustChange: t.mustChange, slack: !!t.webhook })) });
+    accounts: accounts_().map(a => ({ name: a.name, role: a.role, team: a.team || '', hasPw: !!a.hash, last: a.last || '', needFirst: a.kind !== 'learner' && !a.hash && !a.first })),
+    slack: { all: !!config_().SLACK_WEBHOOK, teams: teams_().filter(t => t.webhook).map(t => t.team) } });
+}
+
+function resetPw_(b) {
+  if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
+  const a = accounts_().find(x => x.name === String(b.name || ''));
+  if (!a) return { ok: false, error: '계정을 찾지 못했습니다.' };
+  setHash_(a, '');
+  if (a.kind !== 'learner') {
+    const first = String(b.first || '').trim();
+    if (!first) return { ok: false, error: '운영진·강사는 처음 코드를 함께 넣어 주세요.' };
+    sheet_(SH.STAFF).getRange(a.row, 4).setValue(first);
+  }
+  return { ok: true };
 }
 
 function materialSave_(b) {
-  if (!isAdmin_(b.admin)) return { ok: false, error: '강사 코드가 맞지 않습니다.' };
+  if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
   const m = b.material || {};
   const date = String(m.date || '공통');
   if (date !== '공통' && !days_().some(d => d.date === date)) return { ok: false, error: '일정에 없는 날짜입니다.' };
@@ -466,6 +629,76 @@ function materialSave_(b) {
 }
 
 function materialDelete_(b) {
-  if (!isAdmin_(b.admin)) return { ok: false, error: '강사 코드가 맞지 않습니다.' };
+  if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
   return deleteByKey_(SH.MATERIALS, 6, b.id) ? { ok: true } : { ok: false, error: '자료를 찾지 못했습니다.' };
 }
+
+/* ---------- 과정 홈 Admin: 드라이브 둘러보기 ---------- */
+/* 자료 넣기 창에서 학습자 자료 폴더(설정 MATERIALS_FOLDER_ID)를 둘러보고 파일을 고릅니다.
+ * 이 기능을 처음 쓰면 Apps Script가 드라이브 권한을 한 번 더 물어봅니다(setup을 실행해 허용). */
+
+function typeOf_(name, mime) {
+  if (mime === MimeType.FOLDER) return '폴더';
+  if (mime === MimeType.GOOGLE_DOCS) return 'docx';
+  if (mime === MimeType.GOOGLE_SHEETS) return 'xlsx';
+  if (mime === MimeType.GOOGLE_SLIDES) return 'pptx';
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  if (ext === 'docx' || ext === 'doc') return 'docx';
+  if (['xlsx', 'xls', 'csv'].indexOf(ext) >= 0) return 'xlsx';
+  if (['pptx', 'ppt'].indexOf(ext) >= 0) return 'pptx';
+  if (ext === 'pdf') return 'pdf';
+  return '기타';
+}
+const titleOf_ = name => String(name || '').replace(/\.(docx?|xlsx?|pptx?|pdf|hwpx?|csv|txt|zip|png|jpe?g)$/i, '');
+function shared_(f) {
+  try { const a = f.getSharingAccess(); return a === DriveApp.Access.ANYONE_WITH_LINK || a === DriveApp.Access.ANYONE; } catch (e) { return false; }
+}
+function item_(f, folder) {
+  const mime = folder ? MimeType.FOLDER : f.getMimeType(), name = f.getName();
+  return { id: f.getId(), name: name, title: titleOf_(name), type: typeOf_(name, mime), url: f.getUrl(), folder: !!folder,
+    shared: shared_(f), updated: iso_(f.getLastUpdated()) };
+}
+function idFromUrl_(u) {
+  const m = String(u || '').match(/(?:\/d\/|folders\/|[?&]id=)([-\w]{20,})/);
+  return m ? m[1] : (/^[-\w]{20,}$/.test(String(u || '').trim()) ? String(u).trim() : '');
+}
+
+function driveList_(b) {
+  if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
+  const root = idFromUrl_(config_().MATERIALS_FOLDER_ID);
+  if (!root) return { ok: false, error: "설정 탭의 MATERIALS_FOLDER_ID에 학습자 자료 폴더 주소(또는 ID)를 넣어 주세요." };
+  const id = idFromUrl_(b.folder) || root;
+  let folder;
+  try { folder = DriveApp.getFolderById(id); } catch (e) { return { ok: false, error: '폴더를 열지 못했습니다: ' + e }; }
+  const folders = [], files = [];
+  const fi = folder.getFolders(); while (fi.hasNext() && folders.length < 200) folders.push(item_(fi.next(), true));
+  const fl = folder.getFiles(); while (fl.hasNext() && files.length < 300) files.push(item_(fl.next(), false));
+  folders.sort((a, c) => a.name.localeCompare(c.name)); files.sort((a, c) => a.name.localeCompare(c.name));
+  let parent = '';
+  if (id !== root) { const ps = folder.getParents(); if (ps.hasNext()) parent = ps.next().getId(); }
+  return { ok: true, folder: { id: id, name: folder.getName(), root: id === root, parent: parent }, folders: folders, files: files };
+}
+
+function driveInfo_(b) {
+  if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
+  const id = idFromUrl_(b.url);
+  if (!id) return { ok: false, error: '드라이브 링크가 아닙니다.' };
+  try { return Object.assign({ ok: true }, item_(DriveApp.getFileById(id), false)); }
+  catch (e) {
+    try { return Object.assign({ ok: true }, item_(DriveApp.getFolderById(id), true)); }
+    catch (e2) { return { ok: false, error: '파일을 찾지 못했습니다.' }; }
+  }
+}
+
+/** 강사가 누른 파일만 '링크가 있는 모든 사용자 · 보기'로 바꿉니다. */
+function driveShare_(b) {
+  if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
+  const id = idFromUrl_(b.id);
+  let f;
+  try { f = DriveApp.getFileById(id); } catch (e) { try { f = DriveApp.getFolderById(id); } catch (e2) { return { ok: false, error: '파일을 찾지 못했습니다.' }; } }
+  f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return { ok: true, shared: true };
+}
+
+/** setup 때 드라이브 권한도 한 번에 받아 두려고 부릅니다. */
+function touchDrive_() { try { DriveApp.getRootFolder().getName(); } catch (e) { } }

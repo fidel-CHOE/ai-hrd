@@ -65,7 +65,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <div class="box">
 <b>이렇게 진행해요</b>
 <ol>
-<li>팀코드를 받아 신고서를 제출합니다. 앞 신고가 <b>승인</b>돼야 다음 신고를 낼 수 있어요.</li>
+<li>랩업과 같은 이름 · 비밀번호로 로그인해 신고서를 제출합니다. 앞 신고가 <b>승인</b>돼야 다음 신고를 낼 수 있어요.</li>
 <li>제출하면 시스템이 기한, 앞 신고 승인 여부, 수료 기준, 증빙을 자동 점검합니다.</li>
 <li>강사가 승인·반려·보완 요청을 합니다. 반려 사유를 읽고 고쳐서 다시 냅니다.</li>
 <li>기한과 기준은 강사가 정한 연습용 값입니다. <b>현행 규정에서 직접 찾은 근거</b>를 신고서의 '근거 메모' 칸에 적으세요.</li>
@@ -75,7 +75,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 
 <section id="t-new">
 <h1>신고하기</h1>
-<label>팀코드</label><input id="code" autocomplete="off" placeholder="강사에게 받은 팀코드">
+<div class="bg-me" data-me></div><input type="hidden" id="code">
 <label>신고 종류</label>
 <div class="types" id="types"></div>
 <form id="form"></form>
@@ -84,8 +84,8 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 
 <section id="t-mine">
 <h1>우리 팀 현황</h1>
-<div class="row"><div><label>팀코드</label><input id="code2" autocomplete="off"></div>
-<div style="align-self:end"><button id="loadMine" type="button">불러오기</button></div></div>
+<div class="bg-me" data-me></div><input type="hidden" id="code2">
+<p><button id="loadMine" type="button">우리 팀 신고 불러오기</button></p>
 <div id="mineList"></div>
 </section>
 
@@ -156,8 +156,10 @@ function show(){
 document.querySelectorAll('.top a').forEach(a=>a.onclick=()=>{location.hash=a.dataset.tab});
 addEventListener('hashchange', show); show();
 BG.menu();
-(function(){const L=BG.getLogin();if(L&&L.code){$('#code').value=L.code;$('#code2').value=L.code}})();
-window.addEventListener('bg-code-changed',e=>{$('#code').value=e.detail.code;$('#code2').value=e.detail.code});
+/* 로그인(랩업과 같은 계정)한 학습자의 팀으로 신고합니다. 팀코드는 화면에 나오지 않는 내부 값입니다. */
+document.querySelectorAll('[data-me]').forEach(el=>BG.meLine(el,{learner:true}));
+function fillMe(){const L=BG.getLogin();const c=L&&L.kind==='learner'?L.teamCode:'';$('#code').value=c;$('#code2').value=c}
+window.addEventListener('bg-login',fillMe);fillMe();
 
 /* ---------- 연습 모드(브라우저 저장) — Apps Script의 Code.gs와 같은 규칙 ---------- */
 const Mock = (()=>{
@@ -190,12 +192,12 @@ const Mock = (()=>{
   return {
     get(p){
       if(p.action==='config')return{ok:true,config:cfg};
-      if(p.action==='list'){const tm=(BG.demoTeamByCode(p.code)||{}).team;if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};return{ok:true,team:tm,filings:load().filter(f=>f.team===tm).reverse()}}
+      if(p.action==='list'){const tm=String(p.code||'').replace(/^demo-/,'');if(!/^\d팀$/.test(tm))return{ok:false,error:'로그인해 주세요.'};return{ok:true,team:tm,filings:load().filter(f=>f.team===tm).reverse()}}
       if(p.action==='review-list'){if(p.code!==IC)return{ok:false,error:'강사 코드가 맞지 않습니다. (연습 모드: demo-instructor)'};return{ok:true,filings:load().reverse()}}
     },
     post(b){
       const all=load();
-      if(b.action==='submit'){const tm=(BG.demoTeamByCode(b.code)||{}).team;if(!tm)return{ok:false,error:'팀코드가 맞지 않습니다. (연습 모드: team1-code ~ team4-code)'};
+      if(b.action==='submit'){const tm=String(b.code||'').replace(/^demo-/,'');if(!/^\d팀$/.test(tm))return{ok:false,error:'로그인해 주세요.'};
         const d=b.data||{},need={START:['RECOG'],CHANGE:['RECOG','START'],DONE:['START']}[b.type];
         let rel=null;if(need){const pv=all.find(f=>f.team===tm&&f.id===String(d.refId||'').trim());if(pv&&need.includes(pv.typeKey)&&pv.status==='승인')rel=pv}
         const notes=check(b.type,d,cfg,rel),n=new Date(),id=`${b.type}-${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}-${String(all.length+1).padStart(3,'0')}`;
@@ -249,8 +251,8 @@ function setType(k){
 setType('RECOG');
 $('#form').onsubmit=async e=>{
   e.preventDefault();
-  let code=$('#code').value.trim(); if(!code){$('#result').innerHTML='<div class="msg err">팀코드를 넣어 주세요.</div>';return}
-  const a=await BG.ensure(code).catch(()=>null); if(a&&a.ok){code=a.code;$('#code').value=code;BG.setLogin(Object.assign(BG.getLogin()||{},{code,team:a.team}))}
+  if(!await BG.require({learner:true})){$('#result').innerHTML='<div class="msg err">학습자 이름으로 로그인해 주세요.</div>';return}
+  fillMe(); const code=$('#code').value.trim();
   const fd=new FormData($('#form')),data={};
   F[curType].forEach(([k,,t])=>{data[k]=t.startsWith('checks:')?fd.getAll(k):(fd.get(k)||'').toString().trim()});
   const btn=$('#form button'); btn.disabled=true; btn.textContent='제출 중…';
@@ -268,7 +270,8 @@ function detail(f){return `<details><summary>제출 내용 보기</summary><pre>
 function stCls(s){return 'st '+String(s).split(' ')[0]}
 
 $('#loadMine').onclick=async()=>{
-  const a=await BG.ensure($('#code2').value.trim()).catch(()=>null); if(a&&a.ok)$('#code2').value=a.code;
+  if(!await BG.require({learner:true})){$('#mineList').innerHTML='<div class="msg err">학습자 이름으로 로그인해 주세요.</div>';return}
+  fillMe();
   const r=await apiGet({action:'list',code:$('#code2').value.trim()});
   if(!r.ok){$('#mineList').innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}
   $('#mineList').innerHTML=`<p class="sub">${esc(r.team)} · ${r.filings.length}건</p>`+(r.filings.length?`<table><tr><th>신고번호</th><th>종류 · 과정</th><th>상태</th><th>자동 점검 · 강사 의견</th></tr>`+

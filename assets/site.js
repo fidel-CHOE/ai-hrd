@@ -1,25 +1,28 @@
-/* 배움결 사이트 공통: 햄버거 메뉴 · 공통 팀코드(랩업 · Gate · 모의 신고) · 코드 바꾸기 팝업
- * 각 페이지에서 <script src="/assets/site.js"></script> 후 BG.menu() 를 부릅니다. */
+/* 배움결 사이트 공통: 햄버거 메뉴 · 로그인(이름 + 비밀번호) · 비밀번호 바꾸기
+ * 각 페이지에서 <script src="/assets/site.js"></script> 후 BG.menu() 를 부릅니다.
+ * 로그인하면 랩업 · Gate · 모의 신고가 모두 그 사람의 팀으로 열립니다(팀코드는 화면에 나오지 않는 내부 값). */
 (function () {
-  /* 공통 팀코드를 맡는 웹 앱(= 팀 랩업 Apps Script). 비우면 브라우저 안 연습 모드. */
+  /* 로그인을 맡는 웹 앱(= 팀 랩업 Apps Script). 비우면 브라우저 안 연습 모드. */
   const AUTH = 'https://script.google.com/macros/s/AKfycbyrxVyzISqUUpjY7_qi-2BydIHM7CITsTpDh6emj7_KZqivRij13xhCACehnlScAtS0DA/exec';
   const LOGIN = 'bg-login';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  /* 메뉴: who = 보이는 계정 ('all' 누구나, 'learner' 학습자, 'staff' 운영진·강사, 'admin' 강사, 'out' 로그인 전) */
   const MENU = [
     { t: '과정 홈', h: '/', kids: [['오늘', '/#today'], ['전체 일정', '/#schedule']] },
     { t: '팀 랩업', h: '/wrapup/', kids: [['랩업 쓰기', '/wrapup/#wrap'], ['팀 보드', '/wrapup/#board'], ['내 기록', '/wrapup/#mine']] },
     { t: 'Gate Agent', h: '/gate/' },
     { t: '모의 훈련신고 센터', h: '/filing/', kids: [['안내', '/filing/#guide'], ['신고하기', '/filing/#new'], ['우리 팀 현황', '/filing/#mine']] },
     { t: '고객사 소개', h: '/clients/' },
-    { sep: '내 팀' },
-    { t: '팀코드 바꾸기 (Change Code)', act: 'change' },
-    { t: '나가기', act: 'logout' },
-    { sep: '운영진 · 강사' },
-    { t: '랩업 운영 (코멘트)', h: '/wrapup/#admin' },
-    { t: '과정 홈 Admin (자료 · 팀코드)', h: '/#admin' },
-    { t: 'Gate Admin', h: '/gate/#admin' },
-    { t: '모의 신고 심사 · Admin', h: '/filing/#review', kids: [['강사 심사', '/filing/#review'], ['Admin', '/filing/#admin']] }
+    { sep: '내 계정', who: 'in' },
+    { t: '비밀번호 바꾸기', act: 'pw', who: 'in' },
+    { t: '나가기 (로그아웃)', act: 'logout', who: 'in' },
+    { t: '로그인', act: 'login', who: 'out' },
+    { sep: '운영진 · 강사', who: 'staff' },
+    { t: '랩업 운영 (코멘트)', h: '/wrapup/#admin', who: 'staff' },
+    { t: '과정 홈 Admin (자료 · 계정)', h: '/#admin', who: 'admin' },
+    { t: 'Gate Admin', h: '/gate/#admin', who: 'admin' },
+    { t: '모의 신고 심사 · Admin', h: '/filing/#review', who: 'admin', kids: [['강사 심사', '/filing/#review'], ['Admin', '/filing/#admin']] }
   ];
 
   const css = `
@@ -41,91 +44,183 @@
 .bg-modal .card{background:light-dark(#fff,#1b1f38);color:light-dark(#1f2233,#e8e9f2);border-radius:16px;padding:22px 22px 18px;max-width:420px;width:100%;font-family:Pretendard,"맑은 고딕",sans-serif;box-shadow:0 20px 60px #0005}
 .bg-modal h3{margin:0 0 6px;font-size:19px}.bg-modal p{margin:0 0 10px;font-size:14.5px;color:light-dark(#5a5f73,#a9adc4);line-height:1.6}
 .bg-modal label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
-.bg-modal input{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:9px 11px;border:1px solid light-dark(#e3e6ee,#2c3152);border-radius:8px;background:light-dark(#fff,#12152a);color:inherit}
+.bg-modal input,.bg-modal select{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:9px 11px;border:1px solid light-dark(#e3e6ee,#2c3152);border-radius:8px;background:light-dark(#fff,#12152a);color:inherit}
 .bg-modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 .bg-modal button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;background:#1E2761;color:#fff}
 .bg-modal button.ghost{background:light-dark(#eef1fb,#232a4d);color:inherit}
-.bg-modal .err{color:light-dark(#b42318,#ff8a80);font-size:14px;margin-top:8px;min-height:1em}`;
+.bg-modal .err{color:light-dark(#b42318,#ff8a80);font-size:14px;margin-top:8px;min-height:1em}
+.bg-me{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:light-dark(#eef1fb,#232a4d);border-radius:10px;padding:9px 14px;margin:10px 0;font-size:14.5px}
+.bg-me button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:8px;padding:5px 12px;cursor:pointer;background:#1E2761;color:#fff}`;
 
   /* ---------- 저장 ---------- */
-  const getLogin = () => { try { return JSON.parse(localStorage.getItem(LOGIN) || 'null'); } catch (e) { return null; } };
+  const getLogin = () => {
+    try { const L = JSON.parse(localStorage.getItem(LOGIN) || 'null'); return L && L.token ? L : null; } catch (e) { return null; }
+  };
   const setLogin = v => { if (v) localStorage.setItem(LOGIN, JSON.stringify(v)); else localStorage.removeItem(LOGIN); };
+  const keep = r => ({ token: r.token, name: r.name, kind: r.kind, role: r.role, team: r.team || '', client: r.client || '', teamCode: r.teamCode || '' });
 
-  /* ---------- 연습 모드 팀코드 ---------- */
-  const DK = 'bg-demo-codes';
-  function demoCodes() {
+  /* ---------- 연습 모드 계정 (AUTH가 비어 있을 때) ---------- */
+  const DK = 'bg-demo-accounts';
+  const CLIENTS = { '1팀': '한결생활', '2팀': '코드스텝아카데미', '3팀': '푸른내일청소년재단', '4팀': '브루앤코' };
+  function demoAccounts() {
     let d = null; try { d = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
-    if (!d) { d = { '1팀': ['team1-code', true], '2팀': ['team2-code', true], '3팀': ['team3-code', true], '4팀': ['team4-code', true] }; localStorage.setItem(DK, JSON.stringify(d)); }
+    if (!d) {
+      d = {};
+      ['1팀', '2팀', '3팀', '4팀'].forEach(t => ['가', '나', '다', '라'].forEach(x => { d[`${t.replace('팀', '')}팀 학습자${x}`] = { kind: 'learner', role: '학습자', team: t, pw: '' }; }));
+      d['운영진A'] = { kind: 'staff', role: '운영진', pw: '', first: 'demo-staff' };
+      d['강사'] = { kind: 'admin', role: '강사', pw: '', first: 'demo-admin' };
+      localStorage.setItem(DK, JSON.stringify(d));
+    }
     return d;
   }
-  const CLIENTS = { '1팀': '한결생활', '2팀': '코드스텝아카데미', '3팀': '푸른내일청소년재단', '4팀': '브루앤코' };
-  function demoTeamByCode(code) {
-    const d = demoCodes(); const t = Object.keys(d).find(k => d[k][0] === String(code || '').trim());
-    return t ? { team: t, client: CLIENTS[t], mustChange: d[t][1], members: ['가', '나', '다', '라'].map(x => `${t.replace('팀', '')}팀 학습자${x}`) } : null;
+  const demoSave = d => localStorage.setItem(DK, JSON.stringify(d));
+  const demoProfile = (n, a) => Object.assign({ ok: true, name: n, kind: a.kind, role: a.role, token: 'demo:' + n },
+    a.kind === 'learner' ? { team: a.team, client: CLIENTS[a.team], teamCode: 'demo-' + a.team } : {});
+  function demoWho(token) {
+    const n = String(token || '').replace(/^demo:/, ''), a = demoAccounts()[n];
+    return a && a.pw ? Object.assign({ name: n }, a) : null;
   }
-  function demoChange(code, newCode) {
-    const t = demoTeamByCode(code); if (!t) return { ok: false, error: '지금 팀코드가 맞지 않습니다.' };
-    newCode = String(newCode || '').trim();
-    if (!/^[0-9A-Za-z가-힣_-]{4,20}$/.test(newCode)) return { ok: false, error: '새 코드는 4~20자, 글자·숫자·-·_ 만 씁니다.' };
-    if (/^team\d-code$/i.test(newCode)) return { ok: false, error: '처음 코드와 다른 코드를 정해 주세요.' };
-    const d = demoCodes(); if (Object.keys(d).some(k => k !== t.team && d[k][0] === newCode)) return { ok: false, error: '다른 코드를 정해 주세요.' };
-    d[t.team] = [newCode, false]; localStorage.setItem(DK, JSON.stringify(d)); return { ok: true, team: t.team, code: newCode };
+  function demoMembers(team) { const d = demoAccounts(); return Object.keys(d).filter(n => d[n].team === team); }
+  function demoAuth(b) {
+    const d = demoAccounts();
+    if (b.action === 'login') {
+      const n = String(b.name || '').trim(); if (!n) return { ok: false, error: '이름을 넣어 주세요.' };
+      const a = d[n]; if (!a) return { ok: false, error: '명단에 없는 이름입니다. (연습 모드: 1팀 학습자가 · 운영진A · 강사)' };
+      if (!a.pw) {
+        if (b.newPw === undefined) return { ok: false, needSet: true, name: n, staff: a.kind !== 'learner' };
+        if (a.kind !== 'learner' && String(b.first || '') !== a.first) return { ok: false, needSet: true, name: n, staff: true, error: '처음 코드가 맞지 않습니다. (연습 모드: demo-staff / demo-admin)' };
+        if (String(b.newPw).length < 4) return { ok: false, needSet: true, name: n, staff: a.kind !== 'learner', error: '비밀번호는 4~40자로 정해 주세요.' };
+        a.pw = String(b.newPw); demoSave(d);
+      } else if (a.pw !== String(b.pw || '')) return { ok: false, error: '비밀번호가 맞지 않습니다. 잊었으면 강사에게 초기화를 부탁하세요.' };
+      return Object.assign(demoProfile(n, a), { firstTime: b.newPw !== undefined });
+    }
+    const w = demoWho(b.token);
+    if (b.action === 'me') return w ? demoProfile(w.name, w) : { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+    if (b.action === 'changePw') {
+      if (!w) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+      if (w.pw !== String(b.pw || '')) return { ok: false, error: '지금 비밀번호가 맞지 않습니다.' };
+      if (String(b.newPw || '').length < 4) return { ok: false, error: '비밀번호는 4~40자로 정해 주세요.' };
+      d[w.name].pw = String(b.newPw); demoSave(d); return demoProfile(w.name, d[w.name]);
+    }
+    return { ok: false, error: '알 수 없는 요청입니다.' };
   }
 
   async function post(body) {
+    if (!AUTH) return demoAuth(body);
     const r = await fetch(AUTH, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
     return r.json();
   }
-  async function auth(code) {
-    if (!AUTH) { const t = demoTeamByCode(code); return t ? Object.assign({ ok: true }, t) : { ok: false, error: '팀코드가 맞지 않습니다.' }; }
-    return post({ action: 'auth', code: code });
-  }
-  async function changeCode(code, newCode) {
-    if (!AUTH) return demoChange(code, newCode);
-    return post({ action: 'changeCode', code: code, newCode: newCode });
+
+  /* ---------- 팝업 ---------- */
+  function modal(html) {
+    const m = document.createElement('div'); m.className = 'bg-modal';
+    m.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(m);
+    const q = k => m.querySelector(`[data-k="${k}"]`);
+    m.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && q('ok')) q('ok').click(); }));
+    return { m, q };
   }
 
-  /* ---------- 코드 바꾸기 팝업 ---------- */
-  function changeDialog(opt) {
+  /** 로그인 팝업. 처음이면 비밀번호를 정합니다. 돌려주는 값: 저장된 로그인 또는 null */
+  function loginDialog(opt) {
     opt = opt || {};
     return new Promise(resolve => {
-      const m = document.createElement('div'); m.className = 'bg-modal';
-      m.innerHTML = `<div class="card" role="dialog" aria-modal="true">
-        <h3>${opt.forced ? '처음 들어오셨네요. 팀코드를 새로 정해 주세요' : '팀코드 바꾸기'}</h3>
-        <p>${opt.forced ? `${esc(opt.team || '')} 처음 코드는 누구나 알 수 있어서, 우리 팀만 아는 코드로 바꿉니다.` : ''} 바꾼 코드는 <b>랩업 · Gate · 모의 신고</b> 세 곳에 함께 적용됩니다. 바꾼 뒤 팀원에게 슬랙으로 알려 주세요.</p>
-        ${opt.forced ? '' : `<label>지금 팀코드</label><input data-k="cur" autocomplete="off" value="${esc(opt.code || '')}">`}
-        <label>새 팀코드 <small style="font-weight:400">(4~20자)</small></label><input data-k="n1" autocomplete="off">
-        <label>새 팀코드 한 번 더</label><input data-k="n2" autocomplete="off">
+      const { m, q } = modal(`<h3>로그인</h3>
+        <p>${esc(opt.why || '이름이 ID입니다. 처음 들어오면 비밀번호를 정합니다.')}</p>
+        <div data-k="s1"><label>이름</label><input data-k="name" autocomplete="username" placeholder="예: 홍길동">
+          <div data-k="pick" hidden><label>누구신가요?</label><select data-k="sel"></select></div>
+          <label>비밀번호</label><input data-k="pw" type="password" autocomplete="current-password"></div>
+        <div data-k="s2" hidden><p data-k="hello"></p>
+          <div data-k="firstBox" hidden><label>처음 코드 <small style="font-weight:400">(강사에게 받은 코드, 한 번만)</small></label><input data-k="first" autocomplete="off"></div>
+          <label>새 비밀번호 <small style="font-weight:400">(4자 이상)</small></label><input data-k="n1" type="password" autocomplete="new-password">
+          <label>새 비밀번호 한 번 더</label><input data-k="n2" type="password" autocomplete="new-password"></div>
         <div class="err" data-k="err"></div>
-        <div class="row">${opt.forced ? '' : '<button class="ghost" data-k="no">취소</button>'}<button data-k="ok">바꾸기</button></div></div>`;
-      document.body.appendChild(m);
-      const q = k => m.querySelector(`[data-k="${k}"]`);
-      (q('cur') && !q('cur').value ? q('cur') : q('n1')).focus();
+        <div class="row">${opt.forced ? '' : '<button class="ghost" data-k="no">닫기</button>'}<button data-k="ok">들어가기</button></div>`);
+      q('name').value = opt.name || '';
+      q(opt.name ? 'pw' : 'name').focus();
+      let setting = null;
       if (q('no')) q('no').onclick = () => { m.remove(); resolve(null); };
+      q('name').addEventListener('input', () => { q('pick').hidden = true; });
       q('ok').onclick = async () => {
-        const cur = opt.forced ? opt.code : q('cur').value.trim(), n1 = q('n1').value.trim();
-        if (!n1 || n1 !== q('n2').value.trim()) { q('err').textContent = '새 코드 두 칸이 같아야 합니다.'; return; }
-        q('ok').disabled = true; q('err').textContent = '바꾸는 중…';
-        const r = await changeCode(cur, n1).catch(e => ({ ok: false, error: String(e) }));
-        q('ok').disabled = false;
-        if (!r.ok) { q('err').textContent = r.error; return; }
-        const L = getLogin() || {}; setLogin(Object.assign(L, { code: r.code, team: r.team }));
-        m.querySelector('.card').innerHTML = `<h3>바꿨어요</h3><p>${esc(r.team)}의 새 팀코드는 <b style="font-size:17px">${esc(r.code)}</b> 입니다. 지금 팀 슬랙 채널에 알려 주세요.</p><div class="row"><button data-k="done">확인</button></div>`;
-        m.querySelector('[data-k="done"]').onclick = () => { m.remove(); window.dispatchEvent(new CustomEvent('bg-code-changed', { detail: r })); resolve(r.code); };
+        const name = !q('pick').hidden && q('sel').value ? q('sel').value : q('name').value.trim();
+        const body = { action: 'login', name: setting || name };
+        if (setting) {
+          const n1 = q('n1').value;
+          if (!n1 || n1 !== q('n2').value) { q('err').textContent = '새 비밀번호 두 칸이 같아야 합니다.'; return; }
+          body.newPw = n1; if (!q('firstBox').hidden) body.first = q('first').value.trim();
+        } else body.pw = q('pw').value;
+        q('ok').disabled = true; q('err').textContent = '확인 중…';
+        const r = await post(body).catch(e => ({ ok: false, error: '연결에 실패했습니다: ' + e }));
+        q('ok').disabled = false; q('err').textContent = r.error || '';
+        if (r.choose) {
+          q('sel').innerHTML = r.choose.map(c => `<option value="${esc(c.name)}">${esc(c.label)}</option>`).join('');
+          q('pick').hidden = false; return;
+        }
+        if (r.needSet) {
+          setting = r.name; q('s1').hidden = true; q('s2').hidden = false; q('firstBox').hidden = !r.staff;
+          q('hello').innerHTML = `<b>${esc(r.name)}</b>님, 처음 오셨네요. 앞으로 쓸 비밀번호를 정해 주세요. 잊으면 강사가 초기화해 줍니다.`;
+          q('ok').textContent = '비밀번호 정하고 들어가기'; (r.staff ? q('first') : q('n1')).focus(); return;
+        }
+        if (!r.ok) return;
+        const L = keep(r); setLogin(L); m.remove();
+        window.dispatchEvent(new CustomEvent('bg-login', { detail: L }));
+        resolve(L);
       };
     });
   }
 
-  /** 팀코드 확인 + 처음이면 바꾸기 팝업. 돌려주는 값: {ok, code, team, client, members} */
-  async function ensure(code) {
-    const r = await auth(code).catch(e => ({ ok: false, error: '연결에 실패했습니다: ' + e }));
-    if (!r.ok) return r;
-    if (r.mustChange) {
-      const nc = await changeDialog({ forced: true, code: code, team: r.team });
-      if (!nc) return { ok: false, error: '팀코드를 바꿔야 들어갈 수 있습니다.' };
-      code = nc;
-    }
-    return Object.assign({}, r, { ok: true, code: code, mustChange: false });
+  function pwDialog() {
+    const L = getLogin(); if (!L) return loginDialog();
+    return new Promise(resolve => {
+      const { m, q } = modal(`<h3>비밀번호 바꾸기</h3><p>${esc(L.name)}님의 비밀번호를 바꿉니다. 다른 기기에서는 다시 로그인해야 합니다.</p>
+        <label>지금 비밀번호</label><input data-k="pw" type="password" autocomplete="current-password">
+        <label>새 비밀번호 <small style="font-weight:400">(4자 이상)</small></label><input data-k="n1" type="password" autocomplete="new-password">
+        <label>새 비밀번호 한 번 더</label><input data-k="n2" type="password" autocomplete="new-password">
+        <div class="err" data-k="err"></div><div class="row"><button class="ghost" data-k="no">취소</button><button data-k="ok">바꾸기</button></div>`);
+      q('pw').focus();
+      q('no').onclick = () => { m.remove(); resolve(null); };
+      q('ok').onclick = async () => {
+        if (!q('n1').value || q('n1').value !== q('n2').value) { q('err').textContent = '새 비밀번호 두 칸이 같아야 합니다.'; return; }
+        q('ok').disabled = true; q('err').textContent = '바꾸는 중…';
+        const r = await post({ action: 'changePw', token: L.token, pw: q('pw').value, newPw: q('n1').value }).catch(e => ({ ok: false, error: String(e) }));
+        q('ok').disabled = false;
+        if (!r.ok) { q('err').textContent = r.error; return; }
+        setLogin(keep(r));
+        q('ok').parentNode.innerHTML = '<button data-k="done">확인</button>'; q('err').textContent = '';
+        m.querySelector('p').textContent = '바꿨어요.'; m.querySelectorAll('label,input').forEach(x => x.remove());
+        q('done').onclick = () => { m.remove(); resolve(true); };
+      };
+    });
+  }
+
+  /** 로그인이 필요할 때. opt.learner = 학습자만, opt.staff = 운영진·강사만. 맞는 로그인이 없으면 팝업. */
+  async function require(opt) {
+    opt = opt || {};
+    const ok = L => L && (!opt.learner || L.kind === 'learner') && (!opt.staff || L.kind !== 'learner');
+    let L = getLogin();
+    if (ok(L)) return L;
+    const why = opt.learner ? '학습자 이름으로 로그인해 주세요.' : opt.staff ? '운영진 · 강사 계정으로 로그인해 주세요.' : '';
+    L = await loginDialog({ why: why || undefined });
+    return ok(L) ? L : null;
+  }
+  /** 서버가 '다시 로그인'이라고 하면 로그인을 지웁니다. */
+  function expired() { setLogin(null); }
+  function logout() { setLogin(null); localStorage.removeItem('baeumgyeol-wrapup-login'); location.reload(); }
+
+  /** 페이지 안의 "○○님으로 들어와 있어요" 줄. el 안에 그립니다. */
+  function meLine(el, opt) {
+    opt = opt || {};
+    const draw = () => {
+      const L = getLogin();
+      if (L && (!opt.learner || L.kind === 'learner')) {
+        el.innerHTML = `<span>👤 <b>${esc(L.name)}</b>${L.team ? ' · ' + esc(L.team) + ' ' + esc(L.client) : ' · ' + esc(L.role)}</span><button type="button" data-out>다른 사람으로</button>`;
+        el.querySelector('[data-out]').onclick = async () => { setLogin(null); draw(); await loginDialog(); };
+      } else {
+        el.innerHTML = `<span>${opt.learner ? '학습자 이름으로 로그인하면 우리 팀으로 바로 씁니다.' : '로그인해 주세요.'}</span><button type="button" data-in>로그인</button>`;
+        el.querySelector('[data-in]').onclick = () => require(opt);
+      }
+    };
+    window.addEventListener('bg-login', draw); draw();
   }
 
   /* ---------- 햄버거 메뉴 ---------- */
@@ -136,25 +231,32 @@
     btn.innerHTML = '<i></i>메뉴'; top.appendChild(btn);
     const scrim = document.createElement('div'); scrim.className = 'bg-scrim';
     const panel = document.createElement('nav'); panel.className = 'bg-panel';
-    const path = location.pathname.replace(/index\.html$/, '');
-    const here = h => { const [p, hs] = h.split('#'); return p === path && (!hs || location.hash === '#' + hs); };
-    const L = getLogin();
-    let html = `<button class="x" aria-label="닫기">×</button><div class="who2">${L && L.team ? esc(L.team) + (L.name ? ' · ' + esc(L.name) : '') : '㈜배움결 프로젝트'}</div>`;
-    MENU.forEach(it => {
-      if (it.sep) { html += `<div class="sep">${esc(it.sep)}</div>`; return; }
-      if (it.act) { html += `<button class="it" data-act="${it.act}">${esc(it.t)}</button>`; return; }
-      html += `<a href="${it.h}" class="${here(it.h) ? 'on' : ''}">${esc(it.t)}</a>`;
-      if (it.kids) html += '<div class="kids">' + it.kids.map(k => `<a href="${k[1]}">${esc(k[0])}</a>`).join('') + '</div>';
-    });
-    panel.innerHTML = html;
     document.body.appendChild(scrim); document.body.appendChild(panel);
     const close = () => { panel.classList.remove('on'); scrim.classList.remove('on'); };
-    btn.onclick = () => { panel.classList.add('on'); scrim.classList.add('on'); };
-    scrim.onclick = close; panel.querySelector('.x').onclick = close;
-    panel.querySelectorAll('a').forEach(a => a.addEventListener('click', close));
-    panel.querySelector('[data-act="change"]').onclick = async () => { close(); const L2 = getLogin(); await changeDialog({ code: L2 && L2.code }); };
-    panel.querySelector('[data-act="logout"]').onclick = () => { setLogin(null); localStorage.removeItem('baeumgyeol-wrapup-login'); location.reload(); };
+    const draw = () => {
+      const path = location.pathname.replace(/index\.html$/, '');
+      const here = h => { const [p, hs] = h.split('#'); return p === path && (!hs || location.hash === '#' + hs); };
+      const L = getLogin(), k = L ? L.kind : '';
+      const see = w => !w || w === 'all' || (w === 'in' && L) || (w === 'out' && !L) || (w === 'learner' && k === 'learner') ||
+        (w === 'staff' && (k === 'staff' || k === 'admin')) || (w === 'admin' && k === 'admin');
+      let html = `<button class="x" aria-label="닫기">×</button><div class="who2">${L ? esc(L.name) + ' · ' + esc(L.team ? L.team + ' ' + L.client : L.role) : '㈜배움결 프로젝트'}</div>`;
+      MENU.filter(it => see(it.who)).forEach(it => {
+        if (it.sep) { html += `<div class="sep">${esc(it.sep)}</div>`; return; }
+        if (it.act) { html += `<button class="it" data-act="${it.act}">${esc(it.t)}</button>`; return; }
+        html += `<a href="${it.h}" class="${here(it.h) ? 'on' : ''}">${esc(it.t)}</a>`;
+        if (it.kids) html += '<div class="kids">' + it.kids.map(x => `<a href="${x[1]}">${esc(x[0])}</a>`).join('') + '</div>';
+      });
+      panel.innerHTML = html;
+      panel.querySelector('.x').onclick = close;
+      panel.querySelectorAll('a').forEach(a => a.addEventListener('click', close));
+      const act = (n, f) => { const b = panel.querySelector(`[data-act="${n}"]`); if (b) b.onclick = () => { close(); f(); }; };
+      act('pw', pwDialog); act('logout', logout); act('login', () => loginDialog());
+    };
+    btn.onclick = () => { draw(); panel.classList.add('on'); scrim.classList.add('on'); };
+    scrim.onclick = close;
+    window.addEventListener('bg-login', draw);
   }
 
-  window.BG = { AUTH: AUTH, auth: auth, ensure: ensure, changeDialog: changeDialog, getLogin: getLogin, setLogin: setLogin, menu: menu, demoTeamByCode: demoTeamByCode, esc: esc };
+  window.BG = { AUTH, post, getLogin, setLogin, loginDialog, pwDialog, require, expired, logout, meLine, menu, esc,
+    demoWho, demoMembers, CLIENTS };
 })();

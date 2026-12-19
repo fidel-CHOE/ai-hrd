@@ -41,7 +41,10 @@ h2 small{font-size:14px;font-weight:400;color:var(--sub)}
 .files li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .files li:last-child{border-bottom:0}
 .ext{flex:0 0 46px;text-align:center;font-size:11.5px;font-weight:800;border-radius:6px;padding:3px 0;color:#fff;background:#6b7280;text-transform:uppercase}
-.ext.docx{background:#2b579a}.ext.xlsx{background:#217346}.ext.pptx{background:#c43e1c}.ext.폴더,.ext.folder{background:#a8642a}.ext.link{background:#5b6bd5}
+.ext.docx{background:#2b579a}.ext.xlsx{background:#217346}.ext.pptx{background:#c43e1c}.ext.폴더,.ext.folder{background:#a8642a}.ext.link{background:#5b6bd5}.ext.pdf{background:#b42318}.ext.기타{background:#6b7280}
+.drive{border:1px solid var(--line);border-radius:10px;margin-top:6px;max-height:280px;overflow:auto;background:var(--bg)}
+.drive .dhead{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper)}.drive .dhead b{flex:1}.mdl .drive button.ed{padding:3px 9px;font-size:12.5px;background:var(--tint);color:var(--ink)}
+.dlist{list-style:none;margin:0;padding:4px}.dlist li{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:14px}.dlist li:hover{background:var(--tint)}.dlist .ext{flex:0 0 40px;font-size:10.5px}
 .files a{font-weight:600;text-decoration:none}.files a:hover{text-decoration:underline}
 .files small{display:block;color:var(--sub);font-size:13px;font-weight:400}
 .empty{color:var(--sub);font-size:14.5px}
@@ -91,7 +94,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <nav class="top"><b>㈜배움결 프로젝트 · 과정 홈</b>
 <a href="#today">오늘</a><a href="#tools">도구</a><a href="#schedule">전체 일정</a><a href="#where">어디서 무엇을</a><a href="clients/">고객사 소개</a></nav>
 <div class="notice" id="notice" hidden></div>
-<div class="mock" id="mock" hidden>연습 모드입니다. 자료 링크는 예시입니다. (Admin: 메뉴 → 과정 홈 Admin, 강사 코드 demo-admin)</div>
+<div class="mock" id="mock" hidden>연습 모드입니다. 자료 링크는 예시입니다. (Admin: 메뉴 → 로그인 → 이름 강사, 처음 코드 demo-admin)</div>
 
 <header class="hero"><div class="in">
   <div class="k" id="heroK">AI HRD 프로젝트 과정 · PHASE 4 수습 프로젝트 → PHASE 6 팀 프로젝트</div>
@@ -166,7 +169,7 @@ const md = d => { const [y,m,dd] = d.split('-').map(Number); return `${m}/${dd} 
 const kst = () => new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
 const dayDiff = (a,b) => Math.round((Date.parse(b)-Date.parse(a))/864e5);
 
-let D0 = null, ADMIN = null, ACODE = '';
+let D0 = null, ADMIN = null;
 const isAdmin = () => !!ADMIN;
 
 function fileList(arr, date){
@@ -238,73 +241,131 @@ function demoMats(){
   return m.map(x => ({...x, locked: x.date !== '공통' && x.date > today}));
 }
 async function api(body){
+  const L = BG.getLogin(); if (L && !body.admin) body = Object.assign({token:L.token}, body);
   if (API) { const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)}); return r.json(); }
-  if (body.admin !== 'demo-admin') return {ok:false, error:'강사 코드가 맞지 않습니다.'};
+  const w = BG.demoWho(body.token);
+  if (!(w && w.kind === 'admin')) return {ok:false, error:'강사 계정으로 들어와야 합니다. (연습 모드: 이름 강사, 처음 코드 demo-admin)'};
   let m = JSON.parse(localStorage.getItem(MK) || '[]');
-  const codes = JSON.parse(localStorage.getItem('bg-demo-codes') || 'null') || {'1팀':['team1-code',true],'2팀':['team2-code',true],'3팀':['team3-code',true],'4팀':['team4-code',true]};
-  if (body.action === 'hubAdmin') return {ok:true, materials:demoMats(), teamCodes:Object.keys(codes).map(t => ({team:t, client:DEMO.teams.find(x=>x.team===t).client, code:codes[t][0], mustChange:codes[t][1], slack:false}))};
+  const acc = JSON.parse(localStorage.getItem('bg-demo-accounts') || '{}');
+  if (body.action === 'hubAdmin') return {ok:true, materials:demoMats(), accounts:Object.keys(acc).map(n => ({name:n, role:acc[n].role, team:acc[n].team||'', hasPw:!!acc[n].pw, last:''})), slack:{all:false, teams:[]}};
   if (body.action === 'materialSave') { const x = body.material; if (!/^https:\/\//.test(x.url||'')) return {ok:false,error:'링크는 https:// 로 시작해야 합니다(구글 드라이브 링크).'}; if (!x.title) return {ok:false,error:'제목을 적어 주세요.'}; if (x.id) m = m.map(y => y.id===x.id ? {...x} : y); else m.push({...x, id:'M'+Date.now()}); localStorage.setItem(MK, JSON.stringify(m)); return {ok:true}; }
   if (body.action === 'materialDelete') { localStorage.setItem(MK, JSON.stringify(m.filter(y => y.id !== body.id))); return {ok:true}; }
-  if (body.action === 'setTeamCode') { codes[body.team] = [body.newCode, !!body.mustChange]; localStorage.setItem('bg-demo-codes', JSON.stringify(codes)); return {ok:true}; }
+  if (body.action === 'resetPw') { if (acc[body.name]) { acc[body.name].pw = ''; if (acc[body.name].kind !== 'learner') acc[body.name].first = body.first || ''; localStorage.setItem('bg-demo-accounts', JSON.stringify(acc)); } return {ok:true}; }
+  if (body.action === 'driveList') {
+    const sub = body.folder === 'F2';
+    return {ok:true, folder:{id: sub?'F2':'F1', name: sub?'D1_12-21':'10.학습자자료 (연습)', root:!sub, parent: sub?'F1':''},
+      folders: sub ? [] : [{id:'F2', name:'D1_12-21', folder:true, type:'폴더', url:'https://drive.google.com/drive/folders/F2', shared:true}],
+      files: sub ? [{id:'X1', name:'D1_학습자워크북_v0.6.docx', title:'D1_학습자워크북_v0.6', type:'docx', url:'https://drive.google.com/file/d/X1/view', shared:false},
+                    {id:'X2', name:'D1_인터뷰기록지.xlsx', title:'D1_인터뷰기록지', type:'xlsx', url:'https://drive.google.com/file/d/X2/view', shared:true},
+                    {id:'X3', name:'참고영상.mp4', title:'참고영상', type:'기타', url:'https://drive.google.com/file/d/X3/view', shared:true}]
+                 : [{id:'X4', name:'과정안내_OT.pptx', title:'과정안내_OT', type:'pptx', url:'https://drive.google.com/file/d/X4/view', shared:true}]};
+  }
+  if (body.action === 'driveInfo') return {ok:true, name:'붙여 넣은 파일.docx', title:'붙여 넣은 파일', type:'docx', shared:false};
+  if (body.action === 'driveShare') return {ok:true, shared:true};
   return {ok:false, error:'알 수 없는 요청입니다.'};
 }
 
-/* ---------- Admin (자료 · 팀코드) ---------- */
+/* ---------- Admin (자료 · 계정) — 강사 계정으로 로그인하면 열립니다 ---------- */
+async function openAdmin(){
+  const r = await api({action:'hubAdmin'});
+  if (!r.ok) { $('hmsg') && ($('hmsg').textContent = r.error); return false; }
+  ADMIN = r; drawAdminBar(); render(D0); return true;
+}
 function drawAdminBar(){
   const el = $('adminArea');
   if (location.hash !== '#admin' && !ADMIN) { el.hidden = true; return; }
   el.hidden = false;
   if (!ADMIN) {
-    el.innerHTML = `<div class="adminbar"><b>과정 홈 Admin</b><input id="hcode" type="password" placeholder="강사 코드" autocomplete="off"><button id="hgo">열기</button><span class="empty" id="hmsg"></span></div>`;
-    $('hgo').onclick = async () => {
-      ACODE = $('hcode').value.trim();
-      const r = await api({action:'hubAdmin', admin:ACODE});
-      if (!r.ok) { $('hmsg').textContent = r.error; return; }
-      sessionStorage.setItem('bg-hub-admin', ACODE); ADMIN = r; drawAdminBar(); render(D0);
-    };
-    const saved = sessionStorage.getItem('bg-hub-admin'); if (saved) { $('hcode').value = saved; $('hgo').click(); }
+    const L = BG.getLogin();
+    el.innerHTML = `<div class="adminbar"><b>과정 홈 Admin</b><span class="empty">${L && L.kind === 'admin' ? '여는 중…' : '강사 계정으로 로그인하면 열립니다.'}</span><button id="hgo">강사로 로그인</button><span class="empty" id="hmsg"></span></div>`;
+    $('hgo').onclick = async () => { const x = await BG.require({staff:true}); if (x) openAdmin(); };
+    if (L && L.kind === 'admin') openAdmin();
     return;
   }
+  const acc = ADMIN.accounts || [];
   el.innerHTML = `<div class="adminbar"><b>Admin 모드</b><span class="empty">날짜마다 ✎ 로 고치고 ＋ 로 자료 링크를 넣습니다. 학습자에게는 그날이 되어야 링크가 열립니다(🔒).</span><button class="ghost" id="hout">Admin 닫기</button></div>
-    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">팀코드 관리 (랩업 · Gate · 모의 신고 공통)</summary>
-    <table class="codes"><tr><th>팀</th><th>고객사</th><th>지금 코드</th><th>상태</th><th>바꾸기</th></tr>${ADMIN.teamCodes.map(t => `<tr><td>${esc(t.team)}</td><td>${esc(t.client)}</td><td><code>${esc(t.code)}</code></td><td>${t.mustChange?'첫 입장 때 바꾸기':'팀이 정함'}${t.slack?' · 슬랙 연결':''}</td>
-      <td><input data-tc="${esc(t.team)}" placeholder="새 코드"> <label style="font-size:13px"><input type="checkbox" data-tm="${esc(t.team)}" checked> 첫 입장 때 다시 바꾸게</label> <button class="ed" data-ts="${esc(t.team)}">저장</button></td></tr>`).join('')}</table>
-    <p class="empty" style="font-size:13px">팀이 코드를 잊었을 때 여기서 새 코드를 넣어 주세요.</p></details>`;
-  $('hout').onclick = () => { sessionStorage.removeItem('bg-hub-admin'); location.replace(location.pathname); };
-  el.querySelectorAll('[data-ts]').forEach(b => b.onclick = async () => {
-    const t = b.dataset.ts, v = el.querySelector(`[data-tc="${t}"]`).value.trim(), mc = el.querySelector(`[data-tm="${t}"]`).checked;
-    if (!v) { b.textContent = '코드를 넣어 주세요'; return; }
-    const r = await api({action:'setTeamCode', admin:ACODE, team:t, newCode:v, mustChange:mc});
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">계정 관리 · 비밀번호 초기화 (${acc.filter(a=>a.hasPw).length}/${acc.length}명 설정함)</summary>
+    <table class="codes"><tr><th>이름</th><th>팀 · 역할</th><th>비밀번호</th><th>마지막 접속</th><th></th></tr>${acc.map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.team || a.role)}</td><td>${a.hasPw?'설정함':'<span class="empty">아직</span>'}</td><td>${a.last?new Date(a.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):''}</td>
+      <td>${a.hasPw?`<button class="ed" data-reset="${esc(a.name)}" data-staff="${a.role!=='학습자'?1:''}">초기화</button>`:''}</td></tr>`).join('')}</table>
+    <p class="empty" style="font-size:13px">초기화하면 그 사람이 다음에 들어올 때 비밀번호를 새로 정합니다. 학습자 이름 · 팀은 시트의 '명단' 탭, 운영진 · 강사는 '운영진' 탭에서 고칩니다.</p></details>`;
+  $('hout').onclick = () => location.replace(location.pathname);
+  el.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => {
+    const n = b.dataset.reset; let first = '';
+    if (b.dataset.staff) {
+      const inp = b.parentNode.querySelector('input');
+      if (!inp) { b.insertAdjacentHTML('beforebegin', '<input placeholder="새 처음 코드" style="width:110px;margin-right:4px">'); b.textContent = '초기화'; return; }
+      first = inp.value.trim(); if (!first) { inp.focus(); return; }
+    } else if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 초기화'; return; }
+    const r = await api({action:'resetPw', name:n, first});
     if (!r.ok) { b.textContent = r.error; return; }
     await reloadAdmin();
   });
 }
-async function reloadAdmin(){ const r = await api({action:'hubAdmin', admin:ACODE}); if (r.ok) { ADMIN = r; drawAdminBar(); render(D0); } }
+async function reloadAdmin(){ const r = await api({action:'hubAdmin'}); if (r.ok) { ADMIN = r; drawAdminBar(); render(D0); } }
+const TYPES = ['docx','xlsx','pptx','pdf','폴더','link','기타'];
 function matDialog(m){
   const dates = [['공통','공통 (늘 쓰는 자료)'], ...D0.days.map(d => [d.date, `${md(d.date)} ${d.title}`])];
   const w = document.createElement('div'); w.className = 'mdl';
   w.innerHTML = `<div class="card"><h3 style="margin:0">${m.id?'자료 고치기':'자료 링크 넣기'}</h3>
-    <label>날짜</label><select data-k="date">${dates.map(([v,t]) => `<option value="${v}" ${v===m.date?'selected':''}>${esc(t)}</option>`).join('')}</select>
-    <label>제목</label><input data-k="title" value="${esc(m.title||'')}" placeholder="예: D1 학습자 워크북">
-    <label>형식</label><select data-k="type">${['docx','xlsx','pptx','pdf','폴더','link'].map(t => `<option ${t===m.type?'selected':''}>${t}</option>`).join('')}</select>
-    <label>링크 <small style="font-weight:400">구글 드라이브 10.학습자자료의 공유 링크 (강사용 자료는 넣지 않습니다)</small></label><input data-k="url" value="${esc(m.url||'')}" placeholder="https://drive.google.com/...">
+    <label>링크 <small style="font-weight:400">구글 드라이브 10.학습자자료의 파일 (강사용 자료는 넣지 않습니다)</small></label>
+    <div style="display:flex;gap:6px"><input data-k="url" value="${esc(m.url||'')}" placeholder="https://drive.google.com/..." style="flex:1"><button class="ghost" data-k="browse" type="button">📁 드라이브에서 고르기</button></div>
+    <div data-k="drive" hidden class="drive"></div>
+    <div class="empty" data-k="share" style="font-size:13px;margin-top:4px"></div>
+    <label>제목</label><input data-k="title" value="${esc(m.title||'')}" placeholder="파일을 고르면 파일 이름이 들어갑니다">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <div><label>날짜</label><select data-k="date">${dates.map(([v,t]) => `<option value="${v}" ${v===m.date?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+    <div><label>형식</label><select data-k="type">${TYPES.map(t => `<option ${t===m.type?'selected':''}>${t}</option>`).join('')}</select></div></div>
     <label>메모 (선택)</label><input data-k="note" value="${esc(m.note||'')}">
     <div class="err" data-k="err"></div>
     <div class="row">${m.id?'<button class="ghost" data-k="del" style="margin-right:auto">지우기</button>':''}<button class="ghost" data-k="no">취소</button><button data-k="ok">저장</button></div></div>`;
   document.body.appendChild(w);
   const q = k => w.querySelector(`[data-k="${k}"]`);
+  let picked = null;
+  const setShare = f => {
+    if (!f) { q('share').innerHTML = ''; return; }
+    q('share').innerHTML = f.shared ? '✓ 링크가 있는 사람은 볼 수 있어요.' : `⚠ 이 파일은 아직 학습자가 열 수 없어요. <button class="ghost" data-k="doShare" type="button" style="padding:2px 8px;font-size:12.5px">링크 공유 켜기(보기만)</button>`;
+    if (q('doShare')) q('doShare').onclick = async () => { const r = await api({action:'driveShare', id:f.id || f.url}); if (r.ok) { f.shared = true; setShare(f); } else q('share').textContent = r.error; };
+  };
+  const pick = f => {
+    picked = f; q('url').value = f.url;
+    if (!q('title').value.trim() || q('title').dataset.auto === '1') { q('title').value = f.title || f.name; q('title').dataset.auto = '1'; }
+    q('type').value = TYPES.includes(f.type) ? f.type : '기타';
+    setShare(f);
+  };
+  q('title').addEventListener('input', () => { q('title').dataset.auto = ''; });
+  const browse = async folder => {
+    const box = q('drive'); box.hidden = false; box.innerHTML = '<p class="empty">드라이브를 여는 중…</p>';
+    const r = await api({action:'driveList', folder});
+    if (!r.ok) { box.innerHTML = `<p class="err">${esc(r.error)}</p>`; return; }
+    box.innerHTML = `<div class="dhead">${r.folder.root?'':`<button class="ed" data-up="${esc(r.folder.parent)}" type="button">⬆ 위로</button>`}<b>📁 ${esc(r.folder.name)}</b><button class="ed" data-close type="button">닫기</button></div>
+      <ul class="dlist">${r.folders.map(f => `<li data-open="${esc(f.id)}">📁 ${esc(f.name)}<button class="ed" data-pickf="${esc(f.id)}" type="button">폴더째 넣기</button></li>`).join('')}
+      ${r.files.map(f => `<li data-pick="${esc(f.id)}"><span class="ext ${esc(f.type)}">${esc(f.type)}</span>${esc(f.name)}${f.shared?'':' <small title="아직 공유 안 됨">🔒</small>'}</li>`).join('') || (r.folders.length?'':'<li class="empty">빈 폴더입니다.</li>')}</ul>`;
+    const all = [...r.folders, ...r.files];
+    box.querySelectorAll('[data-open]').forEach(li => li.onclick = e => { if (!e.target.closest('[data-pickf]')) browse(li.dataset.open); });
+    box.querySelectorAll('[data-pickf]').forEach(b => b.onclick = () => { pick(all.find(x => x.id === b.dataset.pickf)); box.hidden = true; });
+    box.querySelectorAll('[data-pick]').forEach(li => li.onclick = () => { pick(all.find(x => x.id === li.dataset.pick)); box.hidden = true; });
+    if (box.querySelector('[data-up]')) box.querySelector('[data-up]').onclick = () => browse(box.querySelector('[data-up]').dataset.up);
+    box.querySelector('[data-close]').onclick = () => { box.hidden = true; };
+  };
+  q('browse').onclick = () => browse('');
+  q('url').addEventListener('change', async () => {
+    const u = q('url').value.trim(); if (!/drive\.google\.com|docs\.google\.com/.test(u)) { setShare(null); return; }
+    const r = await api({action:'driveInfo', url:u}); if (r.ok) pick(Object.assign(r, {url:u}));
+  });
   q('no').onclick = () => w.remove();
-  if (q('del')) q('del').onclick = async () => { const r = await api({action:'materialDelete', admin:ACODE, id:m.id}); if (!r.ok) { q('err').textContent = r.error; return; } w.remove(); await reloadAdmin(); };
+  if (q('del')) q('del').onclick = async () => { const r = await api({action:'materialDelete', id:m.id}); if (!r.ok) { q('err').textContent = r.error; return; } w.remove(); await reloadAdmin(); };
   q('ok').onclick = async () => {
     const x = {id:m.id, date:q('date').value, title:q('title').value.trim(), type:q('type').value, url:q('url').value.trim(), note:q('note').value.trim()};
     q('ok').disabled = true; q('err').textContent = '저장 중…';
-    const r = await api({action:'materialSave', admin:ACODE, material:x});
+    const r = await api({action:'materialSave', material:x});
     q('ok').disabled = false;
     if (!r.ok) { q('err').textContent = r.error; return; }
     openDays.add(x.date); w.remove(); await reloadAdmin();
   };
+  q('url').focus();
 }
 window.addEventListener('hashchange', drawAdminBar);
+window.addEventListener('bg-login', () => { ADMIN = null; drawAdminBar(); render(D0); });
 
 (async function(){
   BG.menu();

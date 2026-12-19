@@ -73,11 +73,8 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <div class="gates" id="gates"></div>
 <div class="box warm" id="hint"></div>
 
-<div class="row">
-<div><label>팀코드 <small>(랩업 · 모의 신고와 같은 코드)</small></label><input id="code" autocomplete="off"></div>
-<div><label>팀</label><select id="team"><option value="">고르세요</option><option>1팀</option><option>2팀</option><option>3팀</option><option>4팀</option></select></div>
-<div><label>이름</label><input id="name" autocomplete="name" maxlength="20" list="names"><datalist id="names"></datalist></div>
-</div>
+<div class="bg-me" id="me"></div>
+<input type="hidden" id="code"><input type="hidden" id="team"><input type="hidden" id="name">
 
 <label>산출물 붙여 넣기</label>
 <textarea id="text" placeholder="워크북에서 해당 부분을 복사해 붙여 넣으세요. 표도 그대로 붙여 넣으면 됩니다."></textarea>
@@ -122,19 +119,11 @@ function drawGates(){
 }
 $('#gates').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; gate = b.dataset.g; drawGates(); };
 
-['code','team','name'].forEach(id => { const v = localStorage.getItem('gate-'+id); if (v) $('#'+id).value = v; });
-/* 공통 팀코드: 랩업에서 들어온 정보가 있으면 채우고, 코드를 넣으면 팀·이름 목록을 채웁니다. */
+/* 로그인(랩업과 같은 계정)한 학습자의 팀 · 이름으로 판정을 받습니다. 팀코드는 화면에 나오지 않는 내부 값입니다. */
 BG.menu();
-(function(){ const L = BG.getLogin(); if (L) { if (L.code) $('#code').value = L.code; if (L.team) $('#team').value = L.team; if (L.name) $('#name').value = L.name; } })();
-async function fillTeam(){
-  const code = $('#code').value.trim(); if (!code) return null;
-  const a = await BG.auth(code).catch(() => null);
-  if (a && a.ok) { $('#team').value = a.team; $('#names').innerHTML = (a.members||[]).map(m => `<option value="${esc(m)}">`).join(''); }
-  return a;
-}
-$('#code').addEventListener('change', fillTeam);
-window.addEventListener('bg-code-changed', e => { $('#code').value = e.detail.code; });
-if ($('#code').value) fillTeam();
+BG.meLine($('#me'), {learner:true});
+function fillMe(){ const L = BG.getLogin(); const on = L && L.kind === 'learner'; $('#code').value = on ? L.teamCode : ''; $('#team').value = on ? L.team : ''; $('#name').value = on ? L.name : ''; }
+window.addEventListener('bg-login', fillMe); fillMe();
 
 /* ---------- 파일 ---------- */
 const drop = $('#drop'), picker = $('#file');
@@ -169,14 +158,13 @@ $('#files').onclick = e => { const b = e.target.closest('button'); if (b) { file
 
 /* ---------- 판정 ---------- */
 $('#go').onclick = async () => {
-  const a = await BG.ensure($('#code').value.trim()).catch(() => null);   // 처음이면 팀코드 바꾸기 팝업
-  if (a && a.ok) { $('#code').value = a.code; $('#team').value = a.team; BG.setLogin(Object.assign(BG.getLogin() || {}, {code:a.code, team:a.team, name:$('#name').value.trim() || (BG.getLogin()||{}).name})); }
+  if (!await BG.require({learner:true})) return show('<div class="msg err">학습자 이름으로 로그인해 주세요.</div>');
+  fillMe();
   const body = {gate, code:$('#code').value.trim(), team:$('#team').value, name:$('#name').value.trim(), text:$('#text').value, files};
-  if (!body.team || !body.name) return show('<div class="msg err">팀과 이름을 넣어 주세요.</div>');
+  if (!body.code || !body.name) return show('<div class="msg err">로그인 정보에 팀이 없습니다. 다시 로그인해 주세요.</div>');
   if (!body.text.trim() && !files.length) return show('<div class="msg err">산출물을 붙여 넣거나 파일을 올려 주세요.</div>');
   const bin = files.reduce((s,f) => s + (f.size||0), 0);
   if (bin > 15*1024*1024) return show('<div class="msg err">파일 합계가 15MB를 넘습니다. 필요한 부분만 올려 주세요.</div>');
-  ['code','team','name'].forEach(id => localStorage.setItem('gate-'+id, $('#'+id).value));
   $('#go').disabled = true;
   show('<div class="msg wait">판정 중입니다. 30초~1분쯤 걸립니다. 창을 닫지 마세요.</div>');
   try {
