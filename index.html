@@ -107,7 +107,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <div id="adminArea" hidden></div>
 <section id="today" class="today">
   <div class="panel"><h3 id="flowTitle">오늘의 흐름</h3><ul class="flow" id="flow"></ul></div>
-  <div class="panel"><h3>오늘의 자료 <small class="empty" style="font-weight:400">받아서 내 드라이브 폴더에 저장한 뒤 작업합니다</small></h3><ul class="files" id="todayFiles"></ul>
+  <div class="panel"><h3>오늘의 자료 <small class="empty" style="font-weight:400">받아서 내 드라이브(또는 PC)에 저장한 뒤 작업하고, <a href="submit/">과제 제출</a>로 냅니다</small></h3><ul class="files" id="todayFiles"></ul>
     <h3 style="margin-top:16px">늘 쓰는 자료</h3><ul class="files" id="commonFiles"></ul></div>
 </section>
 
@@ -115,6 +115,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <div class="tools">
   <a class="tool" href="wrapup/" style="--c:#F96167"><small>매일 · 아침과 마감</small><b>팀 랩업</b><p>아침 Scrum, 마감 Wrap-up, 팀 합의와 결정 기록. 같은 팀은 서로의 기록을 봅니다.</p></a>
   <a class="tool" href="gate/" style="--c:#1E2761"><small>단계를 넘어갈 때</small><b>Gate Agent</b><p>산출물을 올리면 기준표로 ○△✕ 판정. ✕가 0개면 통과입니다.</p></a>
+  <a class="tool" href="submit/" style="--c:#5b7bd5"><small>매일 · 마감 전</small><b>과제 제출</b><p>워크북 · 직접본 · AI 반영본 · Gate 판정 캡처를 냅니다. 오늘 낼 것이 다 찼는지 체크로 보입니다.</p></a>
   <a class="tool" href="filing/" style="--c:#2a8a8a"><small>PHASE 6 · 고객사 HRD 역할</small><b>모의 훈련신고 센터</b><p>인정·실시·변경·완료 신고를 연습합니다. 실제 기관에 제출되지 않습니다.</p></a>
   <a class="tool" href="clients/" style="--c:#a8642a"><small>처음 · 그리고 막힐 때</small><b>고객사 소개</b><p>한결생활 · 코드스텝 아카데미 · 푸른내일청소년재단 · 브루앤코</p></a>
 </div>
@@ -127,8 +128,8 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 
 <h2 id="where">어디서 무엇을</h2>
 <div class="where">
-  <div><b>이 사이트</b><p>오늘 할 일 · 오늘 자료 받기 · Gate · 랩업 · 모의 신고</p></div>
-  <div><b>구글 드라이브</b><p>자료 원본(docx · pptx · xlsx)과 내 제출 폴더. 받은 자료는 내 폴더에 복사해서 씁니다.</p></div>
+  <div><b>이 사이트</b><p>오늘 할 일 · 오늘 자료 받기 · Gate · 랩업 · 과제 제출 · 모의 신고</p></div>
+  <div><b>구글 드라이브</b><p>자료 원본(docx · pptx · xlsx). 받은 자료는 내 드라이브(또는 PC)에 복사해서 쓰고, 다 되면 이 사이트의 과제 제출로 냅니다.</p></div>
   <div><b>슬랙</b><p>공지 · 질문 · 팀 대화. 파일은 올리지 않고 드라이브 링크로 나눕니다.</p></div>
 </div>
 </main>
@@ -210,6 +211,7 @@ function render(D){
       <li><time>09:00</time><span><a href="wrapup/">아침 Scrum</a> · 15분<small>어제 한 것 · 오늘 할 것과 완료 기준 · 팀과 맞출 것</small></span></li>
       <li><time>09:15</time><span><a href="wrapup/#board">팀 목표 1줄</a> 합의<small>팀 보드에 오늘 목표와 역할을 남깁니다</small></span></li>
       <li><time>낮</time><span>${esc(focus.title)}<small>오른쪽 자료를 받아 작업합니다${gate?' · 오늘은 <b>Gate</b>가 있습니다 → <a href="gate/">Gate Agent</a>':''}</small></span></li>
+      <li><time>마감 전</time><span><a href="submit/">과제 제출</a><small>오늘 낼 것 체크가 다 켜졌는지 확인합니다</small></span></li>
       <li><time>17:40</time><span><a href="wrapup/">Wrap-up</a> · 20분<small>완료 기준 체크 · 판단 기준 1줄 · 팀 진행 상황</small></span></li>`;
   } else $('flow').innerHTML = '<li class="empty">남은 일정이 없습니다.</li>';
   $('todayFiles').innerHTML = fileList(focus ? mats.filter(m => m.date === focus.date) : [], focus && focus.date);

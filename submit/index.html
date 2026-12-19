@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>배움결 과제 제출</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f6fa,#12152a);--paper:light-dark(#fff,#1b1f38);--ink:light-dark(#1f2233,#e8e9f2);--sub:light-dark(#5a5f73,#a9adc4);--line:light-dark(#e3e6ee,#2c3152);--navy:#1E2761;--acc:#F96167;--tint:light-dark(#eef1fb,#232a4d);--warm:light-dark(#fff7e8,#2e2a1e);--ok:light-dark(#1d7a4a,#5fd39a);--bad:light-dark(#b42318,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.65 Pretendard,"맑은 고딕","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+.top{background:var(--navy);color:#fff;padding:10px max(3vw,14px);display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;position:sticky;top:0;z-index:5}
+.top b{font-size:15px;margin-right:8px}
+main{max-width:1000px;margin:0 auto;padding:18px max(3vw,16px) 80px}
+h1{font-size:clamp(24px,3.4vw,30px);line-height:1.25;margin:8px 0 6px}
+h2{font-size:19px;margin:26px 0 8px}
+p{margin:0 0 10px}.sub{color:var(--sub)}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:12px 0}
+.box.warm{background:var(--warm);border-color:transparent}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 3px}
+label small{font-weight:400;color:var(--sub)}
+input,select,textarea{width:100%;font:inherit;font-size:14.5px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+.radios{display:flex;gap:6px;flex-wrap:wrap}.radios label{display:flex;gap:6px;align-items:center;font-weight:500;margin:0;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--paper);cursor:pointer}
+.radios input{width:auto}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 14px}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 16px;background:var(--navy);color:#fff;cursor:pointer}
+button.ghost{background:var(--tint);color:var(--ink)}button.small{padding:3px 10px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+.actions{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.msg{border-radius:10px;padding:10px 14px;margin:10px 0;white-space:pre-line;font-size:14.5px}
+.msg.ok{background:light-dark(#e8f6ee,#17352a)}.msg.err{background:light-dark(#fdecea,#3a1d1d)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;background:var(--bg);cursor:pointer}
+.drop.on{border-color:var(--acc);background:var(--warm)}
+.drop input{display:none}
+.files{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.files li{display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.chip{font-size:13px;border-radius:20px;padding:2px 10px;background:var(--tint)}
+.chip.ok{background:light-dark(#e8f6ee,#17352a);color:var(--ok);font-weight:600}
+table{width:100%;border-collapse:collapse;background:var(--paper);font-size:14px;margin:8px 0}
+th{background:var(--navy);color:#fff;text-align:left;font-weight:600;padding:7px 9px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:7px 9px;vertical-align:top}
+.scroll{overflow-x:auto}
+.grid td,.grid th{text-align:center;font-size:13px;white-space:nowrap}.grid td:first-child,.grid th:first-child{text-align:left}
+.grid a{text-decoration:none}
+.empty{color:var(--sub);font-size:14px}
+.by{font-size:12.5px;color:var(--sub)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+</style></head><body>
+
+<nav class="top"><b>배움결 과제 제출</b></nav>
+
+<main>
+<div id="who"></div>
+<div id="out"><div class="box">불러오는 중…</div></div>
+</main>
+
+<script src="/assets/site.js"></script>
+<script>
+/* 팀 랩업과 같은 Apps Script 웹 앱(wrapup/index.html의 API와 같게). 비우면 이 브라우저 안 연습 모드. */
+const API = 'https://script.google.com/macros/s/AKfycbyrxVyzISqUUpjY7_qi-2BydIHM7CITsTpDh6emj7_KZqivRij13xhCACehnlScAtS0DA/exec';
+const KINDS = ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처', '제안서', '기타'];
+/* 날마다 낼 것(체크 표시용). 날짜가 없으면 워크북만 */
+const EXPECT = {
+  '2026-12-21': ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처'],
+  '2026-12-22': ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처'],
+  '2026-12-23': ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처'],
+  '2026-12-24': ['워크북', '제안서']
+};
+const $ = id => document.getElementById(id), esc = BG.esc;
+const WK = '일월화수목금토';
+const md = d => { const [y,m,dd] = d.split('-').map(Number); return `${m}/${dd} (${WK[new Date(Date.UTC(y,m-1,dd)).getUTCDay()]})`; };
+const kst = () => new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+const when = iso => iso ? new Date(iso).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
+const S = {sel:'', files:[]};
+
+async function call(body){
+  body = Object.assign({token:(BG.getLogin()||{}).token}, BG.testDate() ? {asDate:BG.testDate()} : {}, body);
+  const r = API ? await (await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})).json() : demo(body);
+  if (r && r.relogin) BG.expired();
+  return r;
+}
+/* ---------- 연습 모드(파일은 저장하지 않고 이름만) ---------- */
+const DK = 'baeumgyeol-submit-demo';
+function demo(b){
+  const db = JSON.parse(localStorage.getItem(DK)||'[]'), put = () => localStorage.setItem(DK, JSON.stringify(db));
+  const w = BG.demoWho(b.token); if (!w) return {ok:false, relogin:true, error:'다시 로그인해 주세요.'};
+  const days = Object.keys(EXPECT).map(date => ({date, title:'P4 '+date}));
+  const info = {days, today:BG.testDate()||kst(), allowFuture:true, open:true};
+  if (b.action === 'subsAll') { const roster = {}; ['1팀','2팀','3팀','4팀'].forEach(t => roster[t] = BG.demoMembers(t)); return Object.assign({ok:true, roster, kinds:KINDS, subs:db, folder:''}, info); }
+  if (w.kind !== 'learner') return {ok:false, error:'학습자 계정으로 들어와야 쓸 수 있습니다.'};
+  if (b.action === 'subs') return Object.assign({ok:true, me:w.name, team:w.team, members:BG.demoMembers(w.team), kinds:KINDS, maxMb:20, mine:db.filter(x=>x.name===w.name), teamSubs:db.filter(x=>x.team===w.team&&x.name!==w.name)}, info);
+  if (b.action === 'submit') { const s = {id:'S'+Date.now()+Math.random(), date:b.date, team:w.team, name:w.name, kind:b.kind, file:b.file?b.file.name:'(링크)', url:b.url||'', kb:b.file?Math.round(b.file.data.length*3/4/1024):0, at:new Date().toISOString(), note:b.note||''}; db.push(s); put(); return {ok:true, sub:s}; }
+  if (b.action === 'subDelete') { const i = db.findIndex(x=>x.id===b.id); if (i>=0) db.splice(i,1); put(); return {ok:true}; }
+  return {ok:false, error:'알 수 없는 요청입니다.'};
+}
+
+/* ---------- 시작 ---------- */
+async function start(){
+  const L = BG.getLogin();
+  if (!L) { $('out').innerHTML = '<div class="box">로그인하면 내 제출 화면이 열립니다.</div>'; return; }
+  if (L.kind === 'learner') return learner();
+  return staff();
+}
+window.addEventListener('bg-login', start);
+
+/* ---------- 학습자 ---------- */
+async function learner(){
+  const r = await call({action:'subs'});
+  if (!r.ok) { $('out').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  Object.assign(S, r, {today:r.today||kst()});
+  const open = (r.days||[]).filter(d => d.date <= S.today || r.allowFuture);
+  if (!S.sel || !open.some(d=>d.date===S.sel)) S.sel = (open.find(d=>d.date===S.today) || open[open.length-1] || {}).date || '';
+  if (!S.sel) { $('out').innerHTML = '<div class="box">아직 제출을 받는 날이 아닙니다. 첫날(12/21) 아침부터 열립니다.</div>'; return; }
+  const kinds = r.kinds || KINDS, exp = EXPECT[S.sel] || ['워크북'];
+  const minesOn = S.mine.filter(x => x.date === S.sel);
+  let h = `<h1>과제 제출</h1>
+    <p class="sub">그날 산출물을 여기서 냅니다. 파일은 강사 드라이브의 내 폴더에 저장되고, 같은 종류를 다시 내면 최신 것이 맨 위에 옵니다. 마감 전에 아래 체크가 다 켜졌는지 봅니다.</p>
+    <div class="box"><div class="row">
+      <div><label>날짜</label><select id="date">${open.map(d=>`<option value="${d.date}" ${d.date===S.sel?'selected':''}>${md(d.date)} ${esc(String(d.title||'').slice(0,30))}</option>`).join('')}</select></div>
+      <div><label>오늘 낼 것</label><div class="chips">${exp.map(k=>`<span class="chip ${minesOn.some(x=>x.kind===k)?'ok':''}">${minesOn.some(x=>x.kind===k)?'✓ ':''}${esc(k)}</span>`).join('')}</div></div>
+    </div>
+    <label>무엇을 내나요? <small>*</small></label>
+    <div class="radios">${kinds.map((k,i)=>`<label><input type="radio" name="kind" value="${esc(k)}" ${i===0?'checked':''}> ${esc(k)}</label>`).join('')}</div>
+    <label>파일 <small>최대 ${S.maxMb||20}MB · 여러 개 가능 · docx · xlsx · pptx · pdf · 사진</small></label>
+    <div class="drop" id="drop"><input type="file" id="file" multiple><b>여기를 눌러 파일 고르기</b><br><span class="sub">또는 파일을 끌어다 놓기</span><ul class="files" id="flist"></ul></div>
+    <label>또는 링크 <small>구글 문서 · 슬라이드처럼 파일이 아닌 것, 너무 큰 파일 (보기 권한을 열어 두세요)</small></label>
+    <input id="url" placeholder="https://docs.google.com/...">
+    <label>메모 <small>선택</small></label><input id="note" placeholder="예: 직접본은 14:10 판, Gate 2회차 통과">
+    <div class="actions"><button id="go">제출</button><span class="sub" id="gmsg"></span></div></div>`;
+  h += `<h2>${md(S.sel)} 내 제출</h2>` + mineTable(S.mine.filter(x=>x.date===S.sel));
+  h += `<h2>우리 팀 ${esc(S.team)} 제출 현황 <span class="sub" style="font-weight:400;font-size:14px">${md(S.sel)} · 파일은 본인과 강사만 엽니다</span></h2>` + teamGrid();
+  const past = S.mine.filter(x => x.date !== S.sel);
+  if (past.length) h += `<h2>다른 날 낸 것</h2>` + mineTable(past, true);
+  $('out').innerHTML = h;
+  $('date').onchange = () => { S.sel = $('date').value; learner(); };
+  wireFiles();
+  $('go').onclick = submit;
+  $('out').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 지우기'; return; }
+    b.disabled = true; const x = await call({action:'subDelete', id:b.dataset.del});
+    if (!x.ok) { b.textContent = x.error; return; }
+    S.mine = S.mine.filter(s => s.id !== b.dataset.del); learner();
+  });
+}
+function mineTable(list, withDate){
+  if (!list.length) return '<p class="empty">아직 낸 것이 없습니다.</p>';
+  list = list.slice().sort((a,b) => (b.date+b.at).localeCompare(a.date+a.at));
+  return `<div class="scroll"><table><tr>${withDate?'<th>날짜</th>':''}<th>종류</th><th>파일</th><th>낸 시각</th><th>메모</th><th></th></tr>${list.map(x=>`<tr>${withDate?`<td>${md(x.date)}</td>`:''}<td>${esc(x.kind)}</td>
+    <td>${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.file==='(링크)'?'링크 열기':x.file)}</a>`:esc(x.file)}${x.kb?` <span class="by">${x.kb>1024?(x.kb/1024).toFixed(1)+'MB':x.kb+'KB'}</span>`:''}</td>
+    <td>${when(x.at)}</td><td>${esc(x.note)}</td><td>${!withDate && (S.allowFuture || x.date <= S.today) && x.date >= S.today ? `<button class="small ghost" data-del="${esc(x.id)}">지우기</button>`:''}</td></tr>`).join('')}</table></div>`;
+}
+function teamGrid(){
+  const exp = EXPECT[S.sel] || ['워크북'], people = S.members.filter(m => m !== S.me);
+  if (!people.length) return '<p class="empty">팀원이 없습니다.</p>';
+  const on = (n,k) => S.teamSubs.filter(x => x.date===S.sel && x.name===n && x.kind===k);
+  return `<div class="scroll"><table class="grid"><tr><th>이름</th>${exp.map(k=>`<th>${esc(k)}</th>`).join('')}<th>그 밖</th></tr>${people.map(n=>`<tr><td>${esc(n)}</td>${exp.map(k=>{const a=on(n,k);return `<td>${a.length?'✓ <span class="by">'+when(a[a.length-1].at)+'</span>':'·'}</td>`;}).join('')}<td>${S.teamSubs.filter(x=>x.date===S.sel&&x.name===n&&!exp.includes(x.kind)).length||''}</td></tr>`).join('')}</table></div>`;
+}
+function wireFiles(){
+  const drop = $('drop'), inp = $('file');
+  const show = () => { $('flist').innerHTML = S.files.map((f,i)=>`<li><span>${esc(f.name)} <span class="by">${(f.size/1048576).toFixed(1)}MB</span></span><button class="small ghost" data-rm="${i}" type="button">빼기</button></li>`).join('');
+    $('flist').querySelectorAll('[data-rm]').forEach(b => b.onclick = ev => { ev.stopPropagation(); S.files.splice(+b.dataset.rm,1); show(); }); };
+  drop.onclick = e => { if (!e.target.closest('[data-rm]')) inp.click(); };
+  inp.onchange = () => { S.files = S.files.concat([...inp.files]); inp.value = ''; show(); };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('on'); };
+  drop.ondragleave = () => drop.classList.remove('on');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); S.files = S.files.concat([...e.dataTransfer.files]); show(); };
+  show();
+}
+const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = no; r.readAsDataURL(f); });
+async function submit(){
+  const kind = (document.querySelector('input[name=kind]:checked')||{}).value, url = $('url').value.trim(), note = $('note').value.trim();
+  const m = $('gmsg'), max = (S.maxMb||20) * 1048576;
+  if (!S.files.length && !url) { m.textContent = '파일을 고르거나 링크를 넣어 주세요.'; return; }
+  if (url && !/^https:\/\//.test(url)) { m.textContent = '링크는 https:// 로 시작해야 합니다.'; return; }
+  const big = S.files.find(f => f.size > max);
+  if (big) { m.textContent = `${big.name}이(가) ${S.maxMb||20}MB보다 큽니다. 드라이브에 올리고 링크로 내 주세요.`; return; }
+  $('go').disabled = true;
+  const done = [], fail = [];
+  for (let i = 0; i < S.files.length; i++) {
+    const f = S.files[i]; m.textContent = `올리는 중… (${i+1}/${S.files.length}) ${f.name}`;
+    try {
+      const r = await call({action:'submit', date:S.sel, kind, note, file:{name:f.name, type:f.type, data: await b64(f)}});
+      if (r.ok) { done.push(r.sub); S.mine.push(r.sub); } else fail.push(`${f.name}: ${r.error}`);
+    } catch (e) { fail.push(`${f.name}: ${e.message || e}`); }
+  }
+  if (url) { const r = await call({action:'submit', date:S.sel, kind, note, url}); if (r.ok) { done.push(r.sub); S.mine.push(r.sub); } else fail.push(`링크: ${r.error}`); }
+  S.files = [];
+  await learner();
+  const box = document.createElement('div'); box.className = 'msg ' + (fail.length ? 'err' : 'ok');
+  box.textContent = (done.length ? `${done.length}건 냈어요.` : '') + (fail.length ? `\n못 낸 것:\n${fail.join('\n')}` : '');
+  $('out').querySelector('.box').insertAdjacentElement('afterend', box);
+}
+
+/* ---------- 운영진 · 강사 ---------- */
+async function staff(){
+  const r = await call({action:'subsAll'});
+  if (!r.ok) { $('out').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
+  S.st = r; const today = r.today || kst();
+  const ds = (r.days||[]).filter(d => d.date <= today || r.subs.some(s=>s.date===d.date));
+  if (!S.sel || !ds.some(d=>d.date===S.sel)) S.sel = (ds.find(d=>d.date===today) || ds[ds.length-1] || (r.days||[])[0] || {}).date || '';
+  const exp = EXPECT[S.sel] || ['워크북'];
+  const on = (n,k) => r.subs.filter(x => x.date===S.sel && x.name===n && x.kind===k).sort((a,b)=>a.at.localeCompare(b.at));
+  let h = `<h1>과제 제출 현황</h1><p class="sub">날짜를 고르면 사람 × 종류로 보입니다. 칸의 시각을 누르면 파일이 열립니다(최신이 앞). ${r.folder?`<a href="${esc(r.folder)}" target="_blank" rel="noopener">📁 제출 폴더 열기</a>`:''}</p>
+    <div class="tabs">${(r.days||[]).filter(d=>d.date<=today||r.subs.some(s=>s.date===d.date)).map(d=>`<button class="small ${d.date===S.sel?'':'ghost'}" data-d="${d.date}">${md(d.date)}</button>`).join('') || '<span class="empty">아직 열린 날이 없습니다.</span>'}</div>`;
+  if (S.sel) {
+    const all = Object.keys(r.roster).flatMap(t => r.roster[t].map(n => [t,n]));
+    const doneAll = all.filter(([t,n]) => exp.every(k => on(n,k).length)).length;
+    h += `<p><b>${md(S.sel)}</b> · 다 낸 사람 ${doneAll}/${all.length}</p><div class="scroll"><table class="grid"><tr><th>팀 · 이름</th>${exp.map(k=>`<th>${esc(k)}</th>`).join('')}<th>그 밖</th></tr>`;
+    Object.keys(r.roster).forEach(t => r.roster[t].forEach(n => {
+      h += `<tr><td>${esc(t)} · ${esc(n)}</td>${exp.map(k => { const a = on(n,k).reverse(); return `<td>${a.length ? a.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(x.file)}">${when(x.at).split(' ').slice(-2).join(' ')}</a>`).join('<br>') : '<span style="color:var(--bad)">·</span>'}</td>`; }).join('')}
+        <td>${r.subs.filter(x=>x.date===S.sel&&x.name===n&&!exp.includes(x.kind)).map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.kind)}</a>`).join('<br>')}</td></tr>`;
+    }));
+    h += `</table></div>`;
+    const list = r.subs.filter(x=>x.date===S.sel).sort((a,b)=>b.at.localeCompare(a.at));
+    h += `<h2>${md(S.sel)} 전체 목록 (${list.length}건)</h2>` + (list.length ? `<div class="scroll"><table><tr><th>시각</th><th>팀</th><th>이름</th><th>종류</th><th>파일</th><th>메모</th></tr>${list.map(x=>`<tr><td>${when(x.at)}</td><td>${esc(x.team)}</td><td>${esc(x.name)}</td><td>${esc(x.kind)}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.file==='(링크)'?'링크 열기':x.file)}</a></td><td>${esc(x.note)}</td></tr>`).join('')}</table></div>` : '<p class="empty">아직 없습니다.</p>');
+  }
+  $('out').innerHTML = h;
+  $('out').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { S.sel = b.dataset.d; staff(); });
+}
+
+BG.menu();
+BG.meLine($('who'));
+start();
+</script>
+</body></html>

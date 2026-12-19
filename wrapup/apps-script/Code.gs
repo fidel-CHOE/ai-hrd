@@ -17,6 +17,7 @@
  *   결정   : 결정 1건 = 1행
  *   코멘트 : 코멘트 1건 = 1행 (대상 = 이름 또는 '팀 전체')
  *   자료   : 날짜 | 제목 | 형식 | 링크 | 메모 | 번호   ← 과정 홈 Admin에서 넣습니다. 오늘 이후 자료는 잠김
+ *   제출   : 과제 제출 1건 = 1행 (/submit/). 파일은 설정 SUBMIT_FOLDER_ID 폴더 › 팀_이름 폴더에 저장
  *
  * 슬랙(선택): 설정 SLACK_WEBHOOK = 전체·운영 채널 웹훅, 팀 탭 E열 = 팀 채널 웹훅.
  *   SOS · 코멘트가 생기면 알림. installTriggers()를 한 번 실행하면 수업일 08:50 · 17:30 알림.
@@ -25,7 +26,7 @@
 const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
-  DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료' };
+  DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출' };
 const H = {
   TEAMS: ['팀', '팀코드(자동)', '고객사', '(안 씀)', '슬랙 웹훅(선택)'],
   ROSTER: ['이름', '팀', '비밀번호(자동)', '마지막 접속'],
@@ -34,8 +35,11 @@ const H = {
   TEAMDAY: ['키', '날짜', '팀', '내용(JSON)', '마지막 수정', '저장시각', '처음 쓴 사람'],
   DECISIONS: ['결정번호', '날짜', '팀', '결정', '이유·근거', '담당', '상태', '남긴 사람', '저장시각', '마지막 수정'],
   COMMENTS: ['번호', '날짜', '팀', '대상', '작성자', '내용', '시각', '작성자 구분', '수정시각'],
-  MATERIALS: ['날짜', '제목', '형식', '링크', '메모', '번호']
+  MATERIALS: ['날짜', '제목', '형식', '링크', '메모', '번호'],
+  SUBMIT: ['번호', '날짜', '팀', '이름', '종류', '파일 이름', '링크', '크기(KB)', '제출시각', '상태', '메모', '파일ID']
 };
+/** 제출 종류(화면과 같게) */
+const SUBMIT_KINDS = ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처', '제안서', '기타'];
 const TEAM_ALL = '팀 전체';
 const TOKEN_DAYS = 60;
 
@@ -85,7 +89,9 @@ function setup() {
     ['TEST_PW', '', '테스트 계정 비밀번호(4자 이상). 비우면 테스트 계정이 꺼집니다'],
     ['PICKER_CLIENT_ID', '', '(선택) 구글 드라이브 고르기 창: OAuth 클라이언트 ID (README 참고)'],
     ['PICKER_API_KEY', '', '(선택) 구글 드라이브 고르기 창: API 키'],
-    ['PICKER_APP_ID', '', '(선택) 구글 드라이브 고르기 창: 클라우드 프로젝트 번호']
+    ['PICKER_APP_ID', '', '(선택) 구글 드라이브 고르기 창: 클라우드 프로젝트 번호'],
+    ['SUBMIT_FOLDER_ID', '', '과제 제출 파일을 모을 드라이브 폴더 주소(또는 ID). 비우면 setup이 내 드라이브에 「배움결 과제 제출」 폴더를 만들어 넣습니다'],
+    ['SUBMIT_MAX_MB', '20', '한 파일 최대 크기(MB, 최대 25). 더 큰 파일은 링크로 냅니다']
   ];
   const have = cfg.getDataRange().getValues().map(r => String(r[0]));
   want.forEach(w => { if (have.indexOf(w[0]) < 0) cfg.appendRow(w); });
@@ -134,7 +140,7 @@ function setup() {
     days.appendRow(['날짜', '구분', '주요 내용', '오늘의 질문']);
     days.getRange(2, 1, DEFAULT_DAYS.length, 4).setValues(DEFAULT_DAYS);
   }
-  [[SH.ENTRIES, H.ENTRIES], [SH.TEAMDAY, H.TEAMDAY], [SH.DECISIONS, H.DECISIONS], [SH.COMMENTS, H.COMMENTS]].forEach(([n, h]) => {
+  [[SH.ENTRIES, H.ENTRIES], [SH.TEAMDAY, H.TEAMDAY], [SH.DECISIONS, H.DECISIONS], [SH.COMMENTS, H.COMMENTS], [SH.SUBMIT, H.SUBMIT]].forEach(([n, h]) => {
     const s = sheet_(n);
     if (s.getLastRow() === 0) { s.getRange('A:C').setNumberFormat('@'); s.appendRow(h); s.setFrozenRows(1); }
     else s.getRange(1, 1, 1, h.length).setValues([h]);
@@ -150,6 +156,7 @@ function setup() {
       mat.getRange(2, 6, n, 1).setValues(ids);
     }
   }
+  submitRoot_();
 }
 
 /** 슬랙 아침·마감 알림 트리거를 만듭니다(한 번만 실행). */
@@ -218,7 +225,8 @@ function doPost(e) {
       staff: staffData_, admin: staffData_, commentAdd: commentAdd_, commentEdit: commentEdit_, commentDelete: commentDelete_,
       hubAdmin: hubAdmin_, materialSave: materialSave_, materialDelete: materialDelete_, resetPw: resetPw_,
       driveList: driveList_, driveInfo: driveInfo_, driveShare: driveShare_,
-      hub: hubData_, testSet: testSet_, testClear: testClear_
+      hub: hubData_, testSet: testSet_, testClear: testClear_,
+      subs: subsData_, submit: submit_, subDelete: subDelete_, subsAll: subsAll_
     }[b.action];
     if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
     return json_(fn(b));
@@ -488,12 +496,13 @@ function testSet_(b) {
   a.team = t.team;
   return Object.assign(profile_(a), { token: token_(a) });
 }
-/** 테스트 계정이 랩업에 남긴 것(개인 기록 · 팀 합의 · 결정 · 코멘트)을 지웁니다. Gate · 모의 신고 기록은 그쪽 시트에 남습니다. */
+/** 테스트 계정이 남긴 것(개인 기록 · 팀 합의 · 결정 · 코멘트 · 과제 제출)을 지웁니다. Gate · 모의 신고 기록은 그쪽 시트에 남습니다. */
 function testClear_(b) {
   const a = testOnly_(b);
   if (!a) return { ok: false, error: '테스트 계정만 쓸 수 있습니다.' };
   let n = 0;
-  [[SH.ENTRIES, 4], [SH.TEAMDAY, 6], [SH.DECISIONS, 7], [SH.COMMENTS, 4]].forEach(([name, col]) => {
+  rows_(SH.SUBMIT).filter(r => String(r[3]).trim() === a.name && r[11]).forEach(r => { try { DriveApp.getFileById(String(r[11])).setTrashed(true); } catch (e) { } });
+  [[SH.ENTRIES, 4], [SH.TEAMDAY, 6], [SH.DECISIONS, 7], [SH.COMMENTS, 4], [SH.SUBMIT, 3]].forEach(([name, col]) => {
     const s = sheet_(name);
     if (s.getLastRow() < 2) return;
     const v = s.getRange(2, 1, s.getLastRow() - 1, Math.max(s.getLastColumn(), col + 1)).getValues();
@@ -777,3 +786,98 @@ function driveShare_(b) {
 
 /** setup 때 드라이브 권한도 한 번에 받아 두려고 부릅니다. */
 function touchDrive_() { try { DriveApp.getRootFolder().getName(); } catch (e) { } }
+
+
+/* ---------- 과제 제출 (/submit/) ---------- */
+/* 학습자가 로그인한 채로 파일(또는 링크)을 올리면 SUBMIT_FOLDER_ID 폴더 › '1팀_홍길동' 폴더에 저장하고 '제출' 탭에 1행을 남깁니다.
+ * 파일 이름은 '1221_워크북_홍길동_원래이름.docx'. 파일은 '링크가 있는 사용자 · 보기'로 열어 두지만, 링크는 본인과 운영진·강사에게만 보입니다. */
+
+function submitRoot_() {
+  const c = config_();
+  let id = idFromUrl_(c.SUBMIT_FOLDER_ID);
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { throw new Error('설정 SUBMIT_FOLDER_ID 폴더를 열지 못했습니다: ' + e); } }
+  const f = DriveApp.createFolder('배움결 과제 제출');
+  const cfg = sheet_(SH.CFG), keys = cfg.getRange(1, 1, cfg.getLastRow(), 1).getValues().map(r => String(r[0]).trim());
+  const i = keys.indexOf('SUBMIT_FOLDER_ID');
+  if (i >= 0) cfg.getRange(i + 1, 2).setValue(f.getUrl()); else cfg.appendRow(['SUBMIT_FOLDER_ID', f.getUrl(), '과제 제출 폴더']);
+  return f;
+}
+function personFolder_(team, name) {
+  const root = submitRoot_(), label = (team ? team + '_' : '') + name;
+  const it = root.getFoldersByName(label);
+  return it.hasNext() ? it.next() : root.createFolder(label);
+}
+function subs_(filter) {
+  return rows_(SH.SUBMIT).filter(r => r[0] && String(r[9]) !== '지움' && (!filter || filter(r))).map(r => ({
+    id: String(r[0]), date: ymd_(r[1]), team: String(r[2]), name: String(r[3]), kind: String(r[4]), file: String(r[5] || ''),
+    url: String(r[6] || ''), kb: Number(r[7] || 0), at: iso_(r[8]), note: String(r[10] || '')
+  }));
+}
+const safeName_ = s => String(s || '').replace(/[\\/:*?"<>|#%\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+/** 학습자: 내 제출(링크 포함) + 우리 팀 제출 현황(링크 없이) */
+function subsData_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const team = L.team.team, me = L.me.name;
+  const all = subs_(r => String(r[2]) === team);
+  return Object.assign({ ok: true, me: me, team: team, client: L.team.client, members: members_(team), kinds: SUBMIT_KINDS,
+    maxMb: maxMb_(), mine: all.filter(x => x.name === me),
+    teamSubs: all.filter(x => x.name !== me).map(x => ({ id: x.id, date: x.date, name: x.name, kind: x.kind, at: x.at })) },
+    publicInfo_(testDay_(L.me, b)));
+}
+function maxMb_() { return Math.min(25, Math.max(1, Number(config_().SUBMIT_MAX_MB) || 20)); }
+
+function submit_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const date = String(b.date || ''), why = canWrite_(date, L.me);
+  if (why) return { ok: false, error: why };
+  const kind = SUBMIT_KINDS.indexOf(String(b.kind)) >= 0 ? String(b.kind) : '';
+  if (!kind) return { ok: false, error: '제출 종류를 골라 주세요.' };
+  const team = L.team.team, me = L.me.name, note = String(b.note || '').slice(0, 300);
+  let fileName = '', url = '', kb = 0, fid = '';
+  if (b.file && b.file.data) {
+    const raw = String(b.file.data), bytes = Math.floor(raw.length * 3 / 4);
+    if (bytes > maxMb_() * 1048576) return { ok: false, error: `파일이 ${maxMb_()}MB보다 큽니다. 드라이브에 올리고 링크로 내 주세요.` };
+    const orig = safeName_(b.file.name) || 'file';
+    const name = [date.slice(5).replace('-', ''), safeName_(kind.replace(/\(.*\)/, '')), me, orig].join('_');
+    const blob = Utilities.newBlob(Utilities.base64Decode(raw), String(b.file.type || 'application/octet-stream'), name);
+    const f = personFolder_(team, me).createFile(blob);
+    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+    fileName = name; url = f.getUrl(); kb = Math.round(bytes / 1024); fid = f.getId();
+  } else {
+    url = String(b.url || '').trim();
+    if (!/^https:\/\//.test(url)) return { ok: false, error: '파일을 고르거나 https:// 로 시작하는 링크를 넣어 주세요.' };
+    fileName = '(링크)';
+  }
+  const id = newId_('S');
+  sheet_(SH.SUBMIT).appendRow([id, date, team, me, kind, fileName, url, kb, new Date(), '제출', note, fid]);
+  return { ok: true, sub: { id: id, date: date, team: team, name: me, kind: kind, file: fileName, url: url, kb: kb, at: new Date().toISOString(), note: note } };
+}
+
+/** 내 제출 지우기(그날 쓸 수 있는 동안만). 파일은 휴지통으로, 행은 '지움'으로 남깁니다. */
+function subDelete_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const row = rowByKey_(SH.SUBMIT, 1, b.id);
+  if (!row) return { ok: false, error: '제출을 찾지 못했습니다.' };
+  const v = sheet_(SH.SUBMIT).getRange(row, 1, 1, 12).getValues()[0];
+  if (String(v[3]).trim() !== L.me.name) return { ok: false, error: '내가 낸 것만 지울 수 있습니다.' };
+  const why = canWrite_(ymd_(v[1]), L.me) || (!L.me.test && ymd_(v[1]) !== today_() ? 'old' : '');
+  if (why) return { ok: false, error: '지난 날짜의 제출은 지울 수 없습니다. 새로 내면 최신 것이 맨 위에 옵니다.' };
+  if (v[11]) { try { DriveApp.getFileById(String(v[11])).setTrashed(true); } catch (e) { } }
+  sheet_(SH.SUBMIT).getRange(row, 10).setValue('지움');
+  return { ok: true };
+}
+
+/** 운영진·강사: 전체 제출 현황(링크 포함) */
+function subsAll_(b) {
+  const s = staffOf_(b);
+  if (!s) return { ok: false, error: '운영진 · 강사 계정으로 들어와야 합니다.' };
+  const roster = {};
+  teams_().forEach(t => { roster[t.team] = members_(t.team); });
+  let folder = '';
+  try { folder = submitRoot_().getUrl(); } catch (e) { }
+  return Object.assign({ ok: true, who: s.name, roster: roster, kinds: SUBMIT_KINDS, subs: subs_(), folder: folder }, publicInfo_());
+}
