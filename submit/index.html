@@ -112,7 +112,7 @@ async function learner(){
   const kinds = r.kinds || KINDS, exp = EXPECT[S.sel] || ['워크북'];
   const minesOn = S.mine.filter(x => x.date === S.sel);
   let h = `<h1>과제 제출</h1>
-    <p class="sub">그날 산출물을 여기서 냅니다. 파일은 강사 드라이브의 내 폴더에 저장되고, 같은 종류를 다시 내면 최신 것이 맨 위에 옵니다. 마감 전에 아래 체크가 다 켜졌는지 봅니다.</p>
+    <p class="sub">그날 산출물을 여기서 냅니다. 파일은 강사 드라이브의 내 폴더에 저장되고, 같은 종류를 다시 내면 최신 것이 맨 위에 옵니다. <b>워크북은 내 드라이브 사본의 링크를 아침에 한 번</b>(공유: 링크가 있는 모든 사용자 · 보기) 내면 그 뒤엔 저장만 하면 됩니다. 마감 전에 아래 체크가 다 켜졌는지 봅니다.</p>
     <div class="box"><div class="row">
       <div><label>날짜</label><select id="date">${open.map(d=>`<option value="${d.date}" ${d.date===S.sel?'selected':''}>${md(d.date)} ${esc(String(d.title||'').slice(0,30))}</option>`).join('')}</select></div>
       <div><label>오늘 낼 것</label><div class="chips">${exp.map(k=>`<span class="chip ${minesOn.some(x=>x.kind===k)?'ok':''}">${minesOn.some(x=>x.kind===k)?'✓ ':''}${esc(k)}</span>`).join('')}</div></div>
