@@ -502,8 +502,11 @@ function renderMates(date){
 function renderBoard(){
   const date = S.sel, day = dayOf(date), td = teamDay(date), editing = S.editing['team|'+date] || (!td && writable(date));
   $('boardTitle').textContent = `팀 보드 · ${md(date)}`;
-  const ams = S.members.map(m => [m, entry(date,'아침',m)]).filter(x => x[1]);
-  const pms = S.members.map(m => [m, entry(date,'저녁',m)]).filter(x => x[1]);
+  /* 테스트 계정은 명단에 없지만, 자기 기록은 팀 보드에서 보이게 합니다(작성 현황 숫자에는 안 넣음). */
+  const people = S.members.includes(S.name) ? S.members : S.members.concat([S.name]);
+  const ams = people.map(m => [m, entry(date,'아침',m)]).filter(x => x[1]);
+  const pms = people.map(m => [m, entry(date,'저녁',m)]).filter(x => x[1]);
+  const cnt = arr => arr.filter(x => S.members.includes(x[0])).length;
   const li = (arr, k) => arr.filter(x => x[1].data[k]).map(x => `<li><b>${esc(x[0])}</b> · ${linkify(x[1].data[k])}</li>`).join('') || '<li class="empty">없음</li>';
   const notYet = (arr) => S.members.filter(m => !arr.some(x => x[0] === m));
   let h = `<p class="sub">${esc(day.title)}</p><div class="two">`;
@@ -518,7 +521,7 @@ function renderBoard(){
     <b style="font-size:13.5px">팀과 맞출 것</b><ul class="list">${li(ams,'align')}</ul>
     <b style="font-size:13.5px">막힌 것 · 도움 요청</b><ul class="list">${li(ams,'block')}</ul>
     <b style="font-size:13.5px">마감 때 팀 상황</b><ul class="list">${pms.filter(x=>x[1].data.teamstate).map(x=>`<li><b>${esc(x[0])}</b> · <span class="badge ${badgeCls(x[1].data.teamstate)}">${esc(x[1].data.teamstate)}</span> ${linkify(x[1].data.agreed||'')}</li>`).join('')||'<li class="empty">없음</li>'}</ul>
-    <p class="by">아침 ${ams.length}/${S.members.length}${notYet(ams).length&&ams.length<S.members.length?` (아직: ${notYet(ams).map(esc).join(', ')})`:''} · 저녁 ${pms.length}/${S.members.length}${notYet(pms).length&&pms.length<S.members.length?` (아직: ${notYet(pms).map(esc).join(', ')})`:''}</p></div></div>`;
+    <p class="by">아침 ${cnt(ams)}/${S.members.length}${notYet(ams).length?` (아직: ${notYet(ams).map(esc).join(', ')})`:''} · 저녁 ${cnt(pms)}/${S.members.length}${notYet(pms).length?` (아직: ${notYet(pms).map(esc).join(', ')})`:''}</p></div></div>`;
   const tcm = cmtsOn(date).filter(c => c.target === '팀 전체');
   if (tcm.length) h += `<div class="box warm" id="boardCmts"></div>`;
   h += `<h2>결정 기록 <span class="sub" style="font-weight:400;font-size:14px">프로젝트 전체 누적 · 무엇을, 왜, 누가</span></h2>`;
