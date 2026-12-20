@@ -14,6 +14,7 @@
     { t: 'Gate Agent', h: '/gate/' },
     { t: '과제 제출', h: '/submit/' },
     { t: '22일 성장 진단', h: '/growth/' },
+    { t: '주차별 상호평가', h: '/peer/' },
     { t: '모의 훈련신고 센터', h: '/filing/', kids: [['안내', '/filing/#guide'], ['신고하기', '/filing/#new'], ['우리 팀 현황', '/filing/#mine']] },
     { t: '배움결 · 고객사 소개', h: '/clients/' },
     { sep: '내 계정', who: 'in' },
@@ -25,6 +26,7 @@
     { t: '과정 홈 Admin (자료 · 계정)', h: '/#admin', who: 'admin' },
     { t: '과제 제출 현황', h: '/submit/', who: 'staff' },
     { t: '성장 지표 (개인 · 팀 · 전체)', h: '/growth/', who: 'staff' },
+    { t: '상호평가 결과 · 강점 검토', h: '/peer/', who: 'staff' },
     { t: 'Gate Admin', h: '/gate/#admin', who: 'admin' },
     { t: '모의 신고 심사 · Admin', h: '/filing/#review', who: 'admin', kids: [['강사 심사', '/filing/#review'], ['Admin', '/filing/#admin']] }
   ];

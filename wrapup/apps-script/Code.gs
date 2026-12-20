@@ -19,6 +19,9 @@
  *   자료   : 날짜 | 제목 | 형식 | 링크 | 메모 | 번호   ← 과정 홈 Admin에서 넣습니다. 오늘 이후 자료는 잠김
  *   제출   : 과제 제출 1건 = 1행 (/submit/). 파일은 설정 SUBMIT_FOLDER_ID 폴더 › 팀_이름 폴더에 저장
  *   성장진단 : 22일 성장 자기진단 1회 = 1행 (/growth/). 사람 × 회차(D1·D4·D22). 없으면 처음 저장할 때 만듭니다
+ *   상호평가 : 주차별 상호평가 설문 1건 = 1행 (/peer/). 사람 × 주차. 학습자는 자기 것만, 운영진·강사만 전체를 봅니다
+ *   상호평가_팀원 : 팀원 점수·피드백 1건 = 1행 (준 사람 × 받은 사람 × 주차). '강점(공개본)'·'공개'는 운영진이 검토해 정합니다
+ *            ← 회차 = 설정 PEER_DATES(쉼표로 날짜, 비우면 아래 PEER_DEFAULT), 여는 시각 = 설정 PEER_OPEN_TIME(기본 17:50)
  *
  * 슬랙(선택): 설정 SLACK_WEBHOOK = 전체·운영 채널 웹훅, 팀 탭 E열 = 팀 채널 웹훅.
  *   SOS · 코멘트가 생기면 알림. installTriggers()를 한 번 실행하면 수업일 08:50 · 17:30 알림.
@@ -27,7 +30,8 @@
 const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
-  DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단' };
+  DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단',
+  PEER: '상호평가', PEERG: '상호평가_팀원' };
 const H = {
   TEAMS: ['팀', '팀코드(자동)', '고객사', '(안 씀)', '슬랙 웹훅(선택)'],
   ROSTER: ['이름', '팀', '비밀번호(자동)', '마지막 접속'],
@@ -38,8 +42,12 @@ const H = {
   COMMENTS: ['번호', '날짜', '팀', '대상', '작성자', '내용', '시각', '작성자 구분', '수정시각'],
   MATERIALS: ['날짜', '제목', '형식', '링크', '메모', '번호'],
   SUBMIT: ['번호', '날짜', '팀', '이름', '종류', '파일 이름', '링크', '크기(KB)', '제출시각', '상태', '메모', '파일ID'],
-  GROWTH: ['키', '회차', '팀', '이름', '점수(1~12번, JSON)', '가장 많이 오른 문항', '그 증거 산출물', '한 줄', '저장시각', '처음 저장']
+  GROWTH: ['키', '회차', '팀', '이름', '점수(1~12번, JSON)', '가장 많이 오른 문항', '그 증거 산출물', '한 줄', '저장시각', '처음 저장'],
+  PEER: ['키', '회차', '팀', '이름', '팀 진행(1~5)', '가장 잘한 부분', '아쉬운 부분', '운영진·강사에게 제안', '말하기 어려운 일(운영진만)', '면담 원함', '저장시각', '처음 저장', '늦게 냄'],
+  PEERG: ['키', '회차', '팀', '준 사람', '받은 사람', '점수', '강점(원문)', '바라는 점(운영진만)', '강점(공개본)', '공개', '검토한 사람', '검토시각']
 };
+/** 주차별 상호평가: 그 주 마지막 수업일. 12/28~31 주(수업 이틀)는 1/8에 합칩니다. 설정 PEER_DATES로 바꿀 수 있습니다 */
+const PEER_DEFAULT = ['2026-12-24', '2027-01-08', '2027-01-15', '2027-01-22'];
 /** 22일 성장 자기진단: 회차와 여는 날(이 날부터 쓸 수 있고, 다음 회차가 열리면 앞 회차는 잠깁니다). 화면(growth/index.html)과 같게 */
 const GROWTH_ROUNDS = [
   { id: 'D1', date: '2026-12-21', label: 'D1 아침 (12/21)' },
@@ -94,6 +102,8 @@ function setup() {
     ['NOTICE', '', '과정 홈 맨 위에 띄울 한 줄 공지(비우면 안 보임)'],
     ['SLACK_WEBHOOK', '', '(선택) 전체·운영 채널 Incoming Webhook URL. SOS와 아침·마감 알림이 여기로 갑니다'],
     ['MATERIALS_FOLDER_ID', '', '학습자 자료 드라이브 폴더 ID(주소의 folders/ 뒤). 과정 홈 Admin의 자료 넣기 창에서 이 폴더를 둘러봅니다'],
+    ['PEER_DATES', '', '(선택) 상호평가 여는 날, 쉼표로(예: 2026-12-24,2027-01-08). 비우면 12/24·1/8·1/15·1/22'],
+    ['PEER_OPEN_TIME', '17:50', '상호평가가 열리는 시각(그날 저녁 랩업이 끝나는 때)'],
     ['TEST_NAME', '테스트', '테스트 계정 이름. 학습자와 같은 화면을 보고, 날짜·팀을 바꿔 볼 수 있습니다'],
     ['TEST_PW', '', '테스트 계정 비밀번호(4자 이상). 비우면 테스트 계정이 꺼집니다'],
     ['PICKER_CLIENT_ID', '', '(선택) 구글 드라이브 고르기 창: OAuth 클라이언트 ID (README 참고)'],
@@ -149,7 +159,7 @@ function setup() {
     days.appendRow(['날짜', '구분', '주요 내용', '오늘의 질문']);
     days.getRange(2, 1, DEFAULT_DAYS.length, 4).setValues(DEFAULT_DAYS);
   }
-  [[SH.ENTRIES, H.ENTRIES], [SH.TEAMDAY, H.TEAMDAY], [SH.DECISIONS, H.DECISIONS], [SH.COMMENTS, H.COMMENTS], [SH.SUBMIT, H.SUBMIT], [SH.GROWTH, H.GROWTH]].forEach(([n, h]) => {
+  [[SH.ENTRIES, H.ENTRIES], [SH.TEAMDAY, H.TEAMDAY], [SH.DECISIONS, H.DECISIONS], [SH.COMMENTS, H.COMMENTS], [SH.SUBMIT, H.SUBMIT], [SH.GROWTH, H.GROWTH], [SH.PEER, H.PEER], [SH.PEERG, H.PEERG]].forEach(([n, h]) => {
     const s = sheet_(n);
     if (s.getLastRow() === 0) { s.getRange('A:C').setNumberFormat('@'); s.appendRow(h); s.setFrozenRows(1); }
     else s.getRange(1, 1, 1, h.length).setValues([h]);
@@ -236,7 +246,8 @@ function doPost(e) {
       driveList: driveList_, driveInfo: driveInfo_, driveShare: driveShare_,
       hub: hubData_, testSet: testSet_, testClear: testClear_,
       subs: subsData_, submit: submit_, subDelete: subDelete_, subsAll: subsAll_,
-      growth: growth_, growthSave: growthSave_, growthAll: growthAll_
+      growth: growth_, growthSave: growthSave_, growthAll: growthAll_,
+      peer: peer_, peerSave: peerSave_, peerAll: peerAll_, peerReview: peerReview_
     }[b.action];
     if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
     return json_(fn(b));
@@ -512,7 +523,7 @@ function testClear_(b) {
   if (!a) return { ok: false, error: '테스트 계정만 쓸 수 있습니다.' };
   let n = 0;
   rows_(SH.SUBMIT).filter(r => String(r[3]).trim() === a.name && r[11]).forEach(r => { try { DriveApp.getFileById(String(r[11])).setTrashed(true); } catch (e) { } });
-  [[SH.ENTRIES, 4], [SH.TEAMDAY, 6], [SH.DECISIONS, 7], [SH.COMMENTS, 4], [SH.SUBMIT, 3], [SH.GROWTH, 3]].forEach(([name, col]) => {
+  [[SH.ENTRIES, 4], [SH.TEAMDAY, 6], [SH.DECISIONS, 7], [SH.COMMENTS, 4], [SH.SUBMIT, 3], [SH.GROWTH, 3], [SH.PEER, 3], [SH.PEERG, 3]].forEach(([name, col]) => {
     const s = sheet_(name);
     if (s.getLastRow() < 2) return;
     const v = s.getRange(2, 1, s.getLastRow() - 1, Math.max(s.getLastColumn(), col + 1)).getValues();
@@ -956,4 +967,118 @@ function growthAll_(b) {
   const roster = {};
   teams_().forEach(t => { roster[t.team] = members_(t.team); });
   return { ok: true, who: s.name, roster: roster, rounds: growthState_(today_()), rows: growthRows_() };
+}
+
+/* ---------- 주차별 상호평가 (/peer/) ---------- */
+/* 학습자: 자기 설문만 보고 씁니다. 팀원 점수는 합 100. 운영진이 공개한 '강점'만 받은 사람에게 이름 없이 보입니다.
+ * 운영진·강사: 전체 원자료 + 강점 검토(고쳐 쓰기 · 공개). 계산(지수 · 편차 · 이상 신호)은 화면에서 합니다. */
+
+const kst_ = (d, t) => new Date(d + 'T' + t + ':00+09:00').getTime();
+const md_ = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
+function peerRounds_() {
+  const c = config_();
+  let list = String(c.PEER_DATES || '').split(/[,\s]+/).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (!list.length) list = PEER_DEFAULT.slice();
+  list.sort();
+  const tm = /^\d{1,2}:\d{2}$/.test(c.PEER_OPEN_TIME || '') ? ('0' + c.PEER_OPEN_TIME).slice(-5) : '17:50';
+  const days = days_().map(d => d.date).sort(), lastDay = days[days.length - 1] || list[list.length - 1];
+  return list.map((d, i) => {
+    const prev = list[i - 1], from = days.find(x => (!prev || x > prev) && x <= d) || d, next = days.find(x => x > d), nx = list[i + 1];
+    return { id: 'W' + (i + 1), date: d, from: from, label: (i + 1) + '주차 · ' + (from === d ? md_(d) : md_(from) + '~' + md_(d)),
+      open: kst_(d, tm), due: next ? kst_(next, '09:00') : kst_(d, '23:59'), lock: nx ? kst_(nx, tm) : kst_(lastDay > d ? lastDay : d, '23:59') };
+  });
+}
+/** 테스트 계정이 날짜를 고르면 그날 23:00으로 봅니다 */
+function peerNow_(a, b) { const td = testDay_(a, b); return td ? kst_(td, '23:00') : Date.now(); }
+function peerState_(now) {
+  return peerRounds_().map(g => Object.assign({}, g, { state: now < g.open ? 'future' : now < g.lock ? (now > g.due ? 'late' : 'open') : 'locked',
+    open: new Date(g.open).toISOString(), due: new Date(g.due).toISOString(), lock: new Date(g.lock).toISOString() }));
+}
+function peerSubs_() {
+  return rows_(SH.PEER).filter(r => r[0]).map(r => ({ key: String(r[0]), round: String(r[1]), team: String(r[2]), name: String(r[3]),
+    team5: Number(r[4]) || null, good: String(r[5] || ''), bad: String(r[6] || ''), toStaff: String(r[7] || ''), hard: String(r[8] || ''),
+    meet: String(r[9]) === 'Y', savedAt: iso_(r[10]), firstAt: iso_(r[11]), late: String(r[12]) === 'Y' }));
+}
+function peerGives_() {
+  return rows_(SH.PEERG).filter(r => r[0]).map(r => ({ key: String(r[0]), round: String(r[1]), team: String(r[2]), from: String(r[3]), to: String(r[4]),
+    score: Number(r[5]) || 0, good: String(r[6] || ''), wish: String(r[7] || ''), pubText: String(r[8] || ''), pub: String(r[9]) === 'Y',
+    by: String(r[10] || ''), at: iso_(r[11]) }));
+}
+function peerHead_(name, h) {
+  const sh = sheet_(name);
+  if (sh.getLastRow() === 0) { sh.getRange('A:C').setNumberFormat('@'); sh.appendRow(h); sh.getRange(1, 1, 1, h.length).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function peer_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const me = L.me.name, team = L.team.team;
+  const gives = peerGives_();
+  /* 받은 강점: 운영진이 공개한 것만, 준 사람 없이 */
+  const received = gives.filter(x => x.to === me && x.pub).map(x => ({ round: x.round, text: x.pubText || x.good }))
+    .sort((a, b) => a.round < b.round ? -1 : a.round > b.round ? 1 : Math.random() - 0.5);
+  return { ok: true, me: me, team: team, mates: members_(team).filter(n => n !== me), rounds: peerState_(peerNow_(L.me, b)),
+    mine: peerSubs_().filter(x => x.name === me).map(x => { delete x.key; return x; }),
+    given: gives.filter(x => x.from === me).map(x => ({ round: x.round, to: x.to, score: x.score, good: x.good, wish: x.wish })),
+    received: received };
+}
+function peerSave_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  if (config_().OPEN === 'N' && !L.me.test) return { ok: false, error: '지금은 저장을 받지 않습니다.' };
+  const now = peerNow_(L.me, b), g = peerState_(now).find(x => x.id === b.round);
+  if (!g) return { ok: false, error: '없는 주차입니다.' };
+  if (g.state === 'future') return { ok: false, error: g.label + ' 상호평가는 ' + md_(g.date) + ' 저녁 랩업이 끝나면 열립니다.' };
+  if (g.state === 'locked' && !L.me.test) return { ok: false, error: g.label + ' 상호평가는 다음 주차가 열려 닫혔습니다.' };
+  const me = L.me.name, team = L.team.team, cut = (v, n) => String(v || '').trim().slice(0, n);
+  const t5 = Math.round(Number(b.team5));
+  if (!(t5 >= 1 && t5 <= 5)) return { ok: false, error: '1번(팀 진행)을 1~5 중에서 골라 주세요.' };
+  const good = cut(b.good, 600), bad = cut(b.bad, 600);
+  if (!good || !bad) return { ok: false, error: '2번 · 3번을 써 주세요. 한 문장이면 됩니다.' };
+  const mates = members_(team).filter(n => n !== me), list = Array.isArray(b.gives) ? b.gives : [];
+  const gv = mates.map(n => { const x = list.find(y => y && y.name === n) || {}; return { name: n, score: Number(x.score), good: cut(x.good, 600), wish: cut(x.wish, 600) }; });
+  if (gv.some(x => !(x.score >= 0 && x.score <= 100 && Math.round(x.score) === x.score))) return { ok: false, error: '팀원 점수는 0~100 사이 정수로 써 주세요.' };
+  if (mates.length && gv.reduce((s, x) => s + x.score, 0) !== 100) return { ok: false, error: '팀원 점수의 합이 100이 되어야 합니다.' };
+  const empty = gv.filter(x => !x.good).map(x => x.name);
+  if (empty.length) return { ok: false, error: empty.join(', ') + ' 님의 고마웠던 점·강점을 써 주세요.' };
+  const hard = cut(b.hard, 1000), meet = b.meet ? 'Y' : '', nowD = new Date();
+  peerHead_(SH.PEER, H.PEER); peerHead_(SH.PEERG, H.PEERG);
+  const key = me + '|' + g.id, before = peerSubs_().find(x => x.key === key);
+  upsert_(SH.PEER, key, [key, g.id, team, me, t5, good, bad, cut(b.toStaff, 1000), hard, meet, nowD,
+    before ? undefined : nowD, before ? undefined : (g.state === 'late' ? 'Y' : '')]);
+  const old = {}; peerGives_().forEach(x => { old[x.key] = x; });
+  gv.forEach(x => {
+    const k = g.id + '|' + me + '|' + x.name, o = old[k], changed = !o || o.good !== x.good;
+    upsert_(SH.PEERG, k, [k, g.id, team, me, x.name, x.score, x.good, x.wish,
+      changed ? '' : undefined, changed ? '' : undefined, changed ? '' : undefined, changed ? '' : undefined]);
+  });
+  /* 운영진만 볼 내용이 새로 들어오면 운영 슬랙에 알립니다(내용 · 이름은 보내지 않음) */
+  if (!L.me.test && ((hard && (!before || before.hard !== hard)) || (meet && !(before && before.meet))))
+    slack_(config_().SLACK_WEBHOOK, ':lock: ' + team + ' 상호평가(' + g.label + ')에 운영진만 볼 내용' + (meet ? ' · 면담 요청' : '') + '이 들어왔어요 → ' + SITE + '/peer/');
+  return { ok: true, round: g.id, savedAt: nowD.toISOString() };
+}
+function peerAll_(b) {
+  const s = staffOf_(b);
+  if (!s) return { ok: false, error: '운영진 · 강사 계정으로 들어와야 합니다.' };
+  const roster = {};
+  teams_().forEach(t => { roster[t.team] = members_(t.team); });
+  return { ok: true, who: s.name, roster: roster, rounds: peerState_(Date.now()), subs: peerSubs_(), gives: peerGives_() };
+}
+/** 강점 검토: items = [{ key, text, pub }] → 공개본 · 공개 · 검토한 사람 */
+function peerReview_(b) {
+  const s = staffOf_(b);
+  if (!s) return { ok: false, error: '운영진 · 강사 계정으로 들어와야 합니다.' };
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 300);
+  const sh = sheet_(SH.PEERG);
+  if (sh.getLastRow() < 2 || !items.length) return { ok: true, n: 0 };
+  const keys = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]));
+  const now = new Date();
+  let n = 0;
+  items.forEach(it => {
+    const i = keys.indexOf(String(it.key || ''));
+    if (i < 0) return;
+    sh.getRange(i + 2, 9, 1, 4).setValues([[String(it.text || '').trim().slice(0, 600), it.pub ? 'Y' : '', s.name, now]]);
+    n++;
+  });
+  return { ok: true, n: n, at: now.toISOString() };
 }
