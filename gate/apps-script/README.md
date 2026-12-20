@@ -39,7 +39,7 @@ API 키는 Apps Script의 **스크립트 속성**에만 두므로 학습자 화�
 | `OPEN_GATES` | 열어 둘 Gate. 예: 12/21엔 `G1`, 12/22엔 `G1,G2` |
 | `MAX_PER_PERSON_PER_DAY` | 한 사람이 한 Gate에 하루 몇 번까지(기본 5) |
 | `PROVIDER` | `gemini`(기본, 무료) 또는 `claude` |
-| `GEMINI_MODEL` | 기본 `gemini-4-hydrogen` |
+| `GEMINI_MODEL` | 기본 `gemini-4-helium` |
 | `CLAUDE_MODEL` | 기본 `claude-opus-5-5` |
 | `EFFORT` | 기본 `low`. `medium`·`high`는 더 꼼꼼하지만 느려집니다(Gemini는 thinkingLevel, Claude는 effort로 들어감) |
 | `OPEN` | `N`이면 판정을 받지 않음 |
