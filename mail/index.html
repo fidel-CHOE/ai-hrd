@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>배움결 메일함</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f6fa,#12152a);--paper:light-dark(#fff,#1b1f38);--ink:light-dark(#1f2233,#e8e9f2);--sub:light-dark(#5a5f73,#a9adc4);--line:light-dark(#e3e6ee,#2c3152);--navy:#1E2761;--acc:#F96167;--tint:light-dark(#eef1fb,#232a4d);--sel:light-dark(#e4e9fa,#2b3360);--warm:light-dark(#fff7e8,#2e2a1e);--ok:light-dark(#1d7a4a,#5fd39a);--bad:light-dark(#b42318,#ff8a80);--quote:light-dark(#c9d1ea,#3a4373)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.65 Pretendard,"맑은 고딕","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+.top{background:var(--navy);color:#fff;padding:10px max(3vw,14px);display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;position:sticky;top:0;z-index:5}
+.top b{font-size:15px;margin-right:8px}
+main{max-width:1180px;margin:0 auto;padding:14px max(2vw,12px) 60px}
+h2{font-size:19px;margin:22px 0 8px}
+p{margin:0 0 10px}.sub{color:var(--sub)}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:12px 0}
+.box.warm{background:var(--warm);border-color:transparent}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 16px;background:var(--navy);color:#fff;cursor:pointer}
+button.ghost{background:var(--tint);color:var(--ink)}button.small{padding:3px 10px;font-size:13px}button.danger{background:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+.msg{border-radius:10px;padding:10px 14px;margin:10px 0;white-space:pre-line;font-size:14.5px}
+.msg.ok{background:light-dark(#e8f6ee,#17352a)}.msg.err{background:light-dark(#fdecea,#3a1d1d)}
+.empty{color:var(--sub);font-size:14px}
+
+/* 메일 클라이언트 */
+.mbox{display:grid;grid-template-columns:minmax(280px,380px) minmax(0,1fr);background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:min(78vh,760px)}
+.mbox .lhead{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:700}
+.mbox .lhead .n{background:var(--acc);color:#fff;border-radius:20px;font-size:12px;padding:0 8px;line-height:20px}
+.mbox .lhead .me{margin-left:auto;font-weight:400;font-size:12.5px;color:var(--sub);text-align:right;line-height:1.35}
+.lcol{border-right:1px solid var(--line)}
+.list{overflow:auto;max-height:min(78vh,760px)}
+.item{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:2px 10px;padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer;position:relative;text-align:left;width:100%;background:transparent;color:inherit;border-radius:0;font-weight:400}
+.item:hover{background:var(--tint)}.item.on{background:var(--sel)}
+.item .av{grid-row:1/3}
+.item .fr{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .tm{font-size:12px;color:var(--sub);white-space:nowrap}
+.item .sj{grid-column:2/4;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .sn{grid-column:2/4;font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item.unread .fr,.item.unread .sj{font-weight:800}
+.item.unread::before{content:"";position:absolute;left:5px;top:24px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+.reader{overflow:auto;max-height:min(78vh,760px);padding:20px clamp(16px,3vw,34px) 40px}
+.reader .back{display:none;margin-bottom:10px}
+.reader h1,.pv h1{font-size:clamp(19px,2.4vw,23px);line-height:1.35;margin:0 0 14px}
+.hd{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:2px 12px;align-items:start;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.hd .av{width:44px;height:44px;grid-row:1/4}
+.hd .nm{font-weight:700}.hd .nm small{font-weight:400;color:var(--sub);font-size:13px}
+.hd .to,.hd .cc{font-size:13px;color:var(--sub);grid-column:2/4}
+.hd .dt{font-size:13px;color:var(--sub);white-space:nowrap}
+.body{font-size:15.5px;line-height:1.8;max-width:720px}
+.body p{margin:0 0 14px}
+.body blockquote{margin:8px 0 14px;padding:10px 16px;border-left:3px solid var(--quote);background:var(--bg);border-radius:0 10px 10px 0;color:var(--ink)}
+.body blockquote p{margin:0 0 10px}
+.body .fwd{color:var(--sub);font-size:13.5px}
+.body a{color:inherit}
+.files{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.files a{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px;text-decoration:none;color:inherit;font-size:14px;background:var(--bg)}
+.files a b{font-weight:600}
+.rempty{height:100%;display:grid;place-items:center;color:var(--sub);text-align:center;padding:40px 10px}
+.note{background:var(--warm);border-radius:10px;padding:8px 12px;font-size:13.5px;margin:0 0 14px}
+@media (max-width:760px){
+  .mbox{grid-template-columns:1fr;min-height:0}
+  .list{max-height:none}.lcol{border-right:0}
+  .hd{grid-template-columns:40px minmax(0,1fr)}.hd .av{width:40px;height:40px}.hd .dt,.hd .to,.hd .cc{grid-column:2}
+  .reader{max-height:none;display:none}
+  .mbox.open .list,.mbox.open .lhead{display:none}
+  .mbox.open .reader{display:block}
+  .reader .back{display:inline-block}
+}
+
+/* 운영진·강사 */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
+table{width:100%;border-collapse:collapse;background:var(--paper);font-size:14px;margin:8px 0}
+th{background:var(--navy);color:#fff;text-align:left;font-weight:600;padding:7px 9px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:7px 9px;vertical-align:top}
+.scroll{overflow-x:auto}
+.grid td,.grid th{text-align:center;font-size:13px;white-space:nowrap}.grid td:first-child,.grid th:first-child{text-align:left}
+.state{font-size:12px;border-radius:20px;padding:1px 8px;background:var(--tint);white-space:nowrap}
+.state.sent{background:light-dark(#e8f6ee,#17352a);color:var(--ok);font-weight:700}
+label{display:block;font-weight:600;font-size:14px;margin:10px 0 3px}
+label small{font-weight:400;color:var(--sub)}
+input,select,textarea{width:100%;font:inherit;font-size:14.5px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+textarea{min-height:120px;line-height:1.6}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0 12px}
+.checks{display:flex;gap:6px;flex-wrap:wrap}.checks label{display:flex;gap:6px;align-items:center;font-weight:500;margin:0;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--paper);cursor:pointer}
+.checks input{width:auto}
+.actions{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+.pv{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.ok{color:var(--ok);font-weight:700}.no{color:var(--sub)}
+</style></head><body>
+
+<nav class="top"><b>📩 배움결 메일함</b></nav>
+
+<main>
+<div id="who"></div>
+<div id="out"><div class="box">불러오는 중…</div></div>
+</main>
+
+<script src="/assets/site.js?v=20261220c"></script>
+<script src="seed.js"></script>
+<script src="app.js"></script>
+</body></html>

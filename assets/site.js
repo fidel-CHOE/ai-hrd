@@ -11,6 +11,7 @@
   const MENU = [
     { t: '과정 홈', h: '/', kids: [['오늘', '/#today'], ['전체 일정', '/#schedule']] },
     { t: '팀 랩업', h: '/wrapup/', kids: [['랩업 쓰기', '/wrapup/#wrap'], ['팀 보드', '/wrapup/#board'], ['내 기록', '/wrapup/#mine']] },
+    { t: '배움결 메일함', h: '/mail/' },
     { t: 'Gate Agent', h: '/gate/' },
     { t: '과제 제출', h: '/submit/' },
     { t: '22일 성장 진단', h: '/growth/' },
@@ -24,6 +25,7 @@
     { sep: '운영진 · 강사', who: 'staff' },
     { t: '랩업 운영 (코멘트)', h: '/wrapup/#admin', who: 'staff' },
     { t: '과정 홈 Admin (자료 · 계정)', h: '/#admin', who: 'admin' },
+    { t: '메일함 운영 (예약 · 열람 현황)', h: '/mail/', who: 'staff' },
     { t: '과제 제출 현황', h: '/submit/', who: 'staff' },
     { t: '성장 지표 (개인 · 팀 · 전체)', h: '/growth/', who: 'staff' },
     { t: '상호평가 결과 · 강점 검토', h: '/peer/', who: 'staff' },

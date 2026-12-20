@@ -21,6 +21,8 @@
  *   성장진단 : 22일 성장 자기진단 1회 = 1행 (/growth/). 사람 × 회차(D1·D4·D22). 없으면 처음 저장할 때 만듭니다
  *   상호평가 : 주차별 상호평가 설문 1건 = 1행 (/peer/). 사람 × 주차. 학습자는 자기 것만, 운영진·강사만 전체를 봅니다
  *   상호평가_팀원 : 팀원 점수·피드백 1건 = 1행 (준 사람 × 받은 사람 × 주차). '강점(공개본)'·'공개'는 운영진이 검토해 정합니다
+ *   메일   : 배움결 메일함 메일 1통 = 1행 (/mail/). 날짜·시각이 되면 받는 사람(전체·팀·이름)에게 보입니다. 비어 있으면 setup이 P4 기본 메일을 넣습니다
+ *   메일읽음 : 학습자가 메일을 처음 연 시각 (메일 × 사람)
  *            ← 회차 = 설정 PEER_DATES(쉼표로 날짜, 비우면 아래 PEER_DEFAULT), 여는 시각 = 설정 PEER_OPEN_TIME(기본 17:50)
  *
  * 슬랙(선택): 설정 SLACK_WEBHOOK = 전체·운영 채널 웹훅, 팀 탭 E열 = 팀 채널 웹훅.
@@ -31,7 +33,7 @@ const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
   DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단',
-  PEER: '상호평가', PEERG: '상호평가_팀원' };
+  PEER: '상호평가', PEERG: '상호평가_팀원', MAIL: '메일', MAILREAD: '메일읽음' };
 const H = {
   TEAMS: ['팀', '팀코드(자동)', '고객사', '(안 씀)', '슬랙 웹훅(선택)'],
   ROSTER: ['이름', '팀', '비밀번호(자동)', '마지막 접속'],
@@ -44,7 +46,9 @@ const H = {
   SUBMIT: ['번호', '날짜', '팀', '이름', '종류', '파일 이름', '링크', '크기(KB)', '제출시각', '상태', '메모', '파일ID'],
   GROWTH: ['키', '회차', '팀', '이름', '점수(1~12번, JSON)', '가장 많이 오른 문항', '그 증거 산출물', '한 줄', '저장시각', '처음 저장'],
   PEER: ['키', '회차', '팀', '이름', '팀 진행(1~5)', '가장 잘한 부분', '아쉬운 부분', '운영진·강사에게 제안', '말하기 어려운 일(운영진만)', '면담 원함', '저장시각', '처음 저장', '늦게 냄'],
-  PEERG: ['키', '회차', '팀', '준 사람', '받은 사람', '점수', '강점(원문)', '바라는 점(운영진만)', '강점(공개본)', '공개', '검토한 사람', '검토시각']
+  PEERG: ['키', '회차', '팀', '준 사람', '받은 사람', '점수', '강점(원문)', '바라는 점(운영진만)', '강점(공개본)', '공개', '검토한 사람', '검토시각'],
+  MAIL: ['번호', '날짜', '시각(HH:mm)', '받는 사람(전체·팀·이름, 쉼표)', '보낸 사람', '보낸 주소', '참조', '제목', '본문', '첨부(줄마다 제목 | 링크)', '강사 메모(학습자 안 봄)', '마지막 수정'],
+  MAILREAD: ['키', '번호', '이름', '팀', '처음 연 시각']
 };
 /** 주차별 상호평가: 그 주 마지막 수업일. 12/28~31 주(수업 이틀)는 1/8에 합칩니다. 설정 PEER_DATES로 바꿀 수 있습니다 */
 const PEER_DEFAULT = ['2026-12-24', '2027-01-08', '2027-01-15', '2027-01-22'];
@@ -58,6 +62,17 @@ const GROWTH_N = 12;
 /** 제출 종류(화면과 같게) */
 const SUBMIT_KINDS = ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처', '제안서', '기타'];
 const TEAM_ALL = '팀 전체';
+/** 배움결 메일함 기본 메일(P4): [번호, 날짜, 시각, 받는 사람, 보낸 사람, 보낸 주소, 참조, 제목, 본문, 첨부, 강사 메모]. '메일' 탭이 비었을 때만 setup이 넣습니다 */
+const DEFAULT_MAILS = [
+  ["M1221-1", "2026-12-21", "09:40", "1팀", "과정개발팀장", "devlead@baeumgyeol.co.kr", "", "FW: 신입 정착 프로그램 관련 문의드립니다", "1팀 여러분,\n\n우리 팀 첫 프로젝트입니다. 한결생활에서 한지원 대표님께 온 의뢰 메일을 그대로 전달합니다.\n방금 나눠 드린 고객사 브리프 3장과 같은 메일이에요. 먼저 이 메일만 읽어 주세요. 읽으면서 \"이 사람 지금 무슨 기분이지?\"도 같이 생각해 보시고요.\n\n과정개발팀장 드림\n\n> ---------- 전달된 메시지 ----------\n> 보낸사람: 박성근 sgpark@hangyeol.co.kr\n> 받는사람: 한지원 대표 jwhan@baeumgyeol.co.kr\n> 참조: 윤미래 주임 mryoon@hangyeol.co.kr\n> 날짜: 2026-12-16 (수) 오후 8:47\n> 제목: 신입 정착 프로그램 관련 문의드립니다\n>\n> 한 대표님, 지난번 협회 모임에서 인사드린 한결생활 박성근입니다.\n>\n> 저희가 신입을 뽑으면 3개월을 못 넘기고 나가는 경우가 너무 많습니다. 뽑아놓고 가르쳐놓으면 나가니까 현장 반장들도 이제 신입 받는 걸 싫어합니다. 입문교육을 이틀 하긴 하는데 한 번 하고 끝나니 소용이 없는 것 같습니다.\n>\n> 들어와서 1년은 버티고 자리 잡을 수 있게, 회사에 대한 마음가짐이랑 조직 생활을 꾸준히 잡아 주는 신입 정착 프로그램을 만들고 싶습니다. 입사 첫날부터 1년까지 단계별로 돌아가면 좋겠습니다.\n>\n> 예산은 효과만 있으면 쓸 생각입니다. 내년 1분기 채용 전에는 첫 단계가 돌아가면 좋겠습니다.\n>\n> 자세한 건 윤미래 주임이 자료 드릴 겁니다. 뭐 좀 해주세요.\n>\n> 박성근 드림", "", "D1 09:39 고객사 배정 직후. 브리프 3장(의뢰 메일)과 같은 내용"],
+  ["M1221-2", "2026-12-21", "09:40", "2팀", "과정개발팀장", "devlead@baeumgyeol.co.kr", "", "FW: 강사 AI 활용 역량 프로그램 제안 요청", "2팀 여러분,\n\n우리 팀 첫 프로젝트입니다. 코드스텝 아카데미에서 한지원 대표님께 온 의뢰 메일을 그대로 전달합니다.\n방금 나눠 드린 고객사 브리프 3장과 같은 메일이에요. 먼저 이 메일만 읽어 주세요. 읽으면서 \"이 사람 지금 무슨 기분이지?\"도 같이 생각해 보시고요.\n\n과정개발팀장 드림\n\n> ---------- 전달된 메시지 ----------\n> 보낸사람: 정도윤 dy.jung@codestep.kr\n> 받는사람: 한지원 대표 jwhan@baeumgyeol.co.kr\n> 참조: 허성민 교무팀장 sm.heo@codestep.kr\n> 날짜: 2026-12-18 (금) 오후 3:14\n> 제목: 강사 AI 활용 역량 프로그램 제안 요청\n>\n> 한지원 대표님, 코드스텝 아카데미 정도윤입니다.\n>\n> 강사들이 수업 준비에 시간을 너무 씁니다. 전임 강사 기준 주당 평균 15시간 가까이 준비에 쓰고, 과정이 늘면서 더 심해졌습니다. 야근이 늘고 수업 품질에도 영향이 있습니다.\n>\n> AI 툴(교안 생성, 실습 문제 생성, 코드 리뷰 자동화 등)을 쓰면 이 시간을 크게 줄일 수 있다고 봅니다. 특강 한 번으로는 안 바뀐다는 걸 알기 때문에, 강사 18명이 AI로 일하는 방식 자체를 바꾸는 강사 AI 활용 역량 프로그램을 1년 단위로 만들고 싶습니다. 올해 들어온 강사들과 앞으로 들어올 강사들도 같이 가야 합니다.\n>\n> 조건은 하나입니다. 프로그램 후 준비 시간이 실제로 얼마나 줄었는지 측정할 수 있어야 합니다. 측정이 안 되는 교육은 하지 않습니다.\n>\n> 1월 중 강사들 수업이 없는 시간대로 시작했으면 합니다. 제안 부탁드립니다.\n>\n> 정도윤", "", "D1 09:39 고객사 배정 직후. 브리프 3장(의뢰 메일)과 같은 내용"],
+  ["M1221-3", "2026-12-21", "09:40", "3팀", "과정개발팀장", "devlead@baeumgyeol.co.kr", "", "FW: 지도사 선생님들 소진 예방 프로그램 상의드립니다", "3팀 여러분,\n\n우리 팀 첫 프로젝트입니다. 푸른내일청소년재단에서 한지원 대표님께 온 의뢰 메일을 그대로 전달합니다.\n방금 나눠 드린 고객사 브리프 3장과 같은 메일이에요. 먼저 이 메일만 읽어 주세요. 읽으면서 \"이 사람 지금 무슨 기분이지?\"도 같이 생각해 보시고요.\n\n과정개발팀장 드림\n\n> ---------- 전달된 메시지 ----------\n> 보낸사람: 김현주 hjkim@bluetomorrow.or.kr\n> 받는사람: 한지원 대표 jwhan@baeumgyeol.co.kr\n> 날짜: 2026-12-17 (목) 오후 10:31\n> 제목: 지도사 선생님들 소진 예방 프로그램 상의드립니다\n>\n> 한지원 대표님, 안녕하세요. 푸른내일청소년재단 김현주입니다.\n>\n> 작년에 대표님 강의 들었던 인연으로 염치없이 메일 드립니다.\n>\n> 저희 센터 선생님들 소진이 심합니다. 올해만 여덟 분이 그만두셨고, 남은 분들도 많이 지쳐 있어요. 위기 청소년 사례가 늘면서 선생님들이 감정적으로 소모되는 것 같습니다.\n>\n> 작년에 힐링 워크숍을 한 번 했는데, 그날은 좋았지만 금방 원래대로 돌아가더라고요. 그래서 이번에는 한 번으로 끝나지 않고 1년 내내 선생님들 곁에 있는 소진 예방 프로그램을 만들고 싶습니다. 42분 전원이 대상인데 센터가 여섯 곳이라 한자리에 모이기는 어렵습니다.\n>\n> 예산이 얼마 없긴 한데… 그래도 뭐라도 해드리고 싶어서요. 내년 상반기 안에는 꼭 시작하고 싶습니다.\n>\n> 바쁘신데 죄송합니다. 상의드릴 수 있으면 감사하겠습니다.\n>\n> 김현주 드림", "", "D1 09:39 고객사 배정 직후. 브리프 3장(의뢰 메일)과 같은 내용"],
+  ["M1221-4", "2026-12-21", "09:40", "4팀", "과정개발팀장", "devlead@baeumgyeol.co.kr", "", "FW: 가맹점주 정기 재교육 아카데미 문의", "4팀 여러분,\n\n우리 팀 첫 프로젝트입니다. 브루앤코에서 한지원 대표님께 온 의뢰 메일을 그대로 전달합니다.\n방금 나눠 드린 고객사 브리프 3장과 같은 메일이에요. 먼저 이 메일만 읽어 주세요. 읽으면서 \"이 사람 지금 무슨 기분이지?\"도 같이 생각해 보시고요.\n\n과정개발팀장 드림\n\n> ---------- 전달된 메시지 ----------\n> 보낸사람: 오정훈 jh.oh@brewandco.kr\n> 받는사람: 한지원 대표 jwhan@baeumgyeol.co.kr\n> 참조: 신유리 대리 (교육팀) yr.shin@brewandco.kr\n> 날짜: 2026-12-18 (금) 오전 11:26\n> 제목: 가맹점주 정기 재교육 아카데미 문의\n>\n> 한지원 대표님, 브루앤코 운영본부 오정훈입니다.\n>\n> 점주님들이 매뉴얼을 안 지킵니다. 레시피, 접객, 청결 기준이 다 매뉴얼에 있는데 매장마다 제각각입니다. 앱 리뷰에 “매장마다 맛이 다르다”는 얘기가 계속 올라오고, 브랜드 전체 이미지에 영향이 갑니다.\n>\n> 오픈 전에 5일 교육을 하고 매뉴얼도 드리는데, 시간이 지나면 다들 자기 방식대로 합니다. 상반기에 재교육 영상도 돌렸지만 달라진 게 없습니다.\n>\n> 그래서 점주님들이 정기적으로 다시 배우는 가맹점주 아카데미를 만들고 싶습니다. 매뉴얼 재교육과 서비스 마인드 교육이 1년 동안 단계별로 돌아가는 체계면 좋겠습니다.\n>\n> 120개 매장 전 점주 대상이고, 예산은 본사가 부담합니다. 내년 2월 신메뉴 출시 전에 첫 단계를 돌리고 싶습니다.\n>\n> 교육팀 신유리 대리가 자료를 드릴 겁니다. 잘 부탁드립니다.\n>\n> 오정훈 드림", "", "D1 09:39 고객사 배정 직후. 브리프 3장(의뢰 메일)과 같은 내용"],
+  ["M1222-0", "2026-12-22", "08:40", "전체", "서지우 선임", "jiwoo.seo@baeumgyeol.co.kr", "과정개발팀장 devlead@baeumgyeol.co.kr", "[D2] 어제 분석 결과서 피드백 — 설계 들어가기 전에 딱 한 곳만", "안녕하세요, 과정개발팀 서지우입니다. 어제 첫날 고생 많으셨어요.\n\n밤에 여러분 분석 결과서를 다 읽었습니다. 처음 해 본 분석인데 인터뷰에서 건져 온 말들이 정말 좋았어요. 특히 “엇갈린 곳”을 숨기지 않고 그대로 적은 결과서가 많아서 반가웠습니다. 고객사에 가져가도 부끄럽지 않을 문장이 꽤 있었어요.\n\n그런데 세 가지가 자주 보였습니다.\n\n1. 의뢰인이 말한 해결책이 어느새 원인 칸에 들어가 있었습니다. 메일에서 빨간색으로 칠했던 문장(“마인드 교육이 필요하다”)이 결과서에서는 원인처럼 쓰여 있는 경우요. 원인 칸의 문장마다 “이건 누가 말한 거지?”를 물어봐 주세요.\n\n2. 인터뷰에서 들은 말과 내 해석이 섞여 있었습니다. [인 ○○] 꼬리표가 붙었는데 그분이 실제로 그렇게 말하지는 않은 문장. 해석이면 [인 ○○, 해석]으로 바꿔 주세요.\n\n3. 원인이 교육 쪽으로만 정리된 결과서가 많았습니다. 인터뷰에서 들은 환경 이야기(시간, 도구, 평가 제도)가 결과서에서 사라졌어요. 오늘 체계도에서 NT가 같이 나와야 하는데, 결과서에 없으면 체계도에도 못 나옵니다.\n\n오늘 설계를 시작하기 전에 딱 한 곳만 고쳐 주세요. 설계는 분석 위에 서는 집이라, 기초가 기울면 위층이 다 기웁니다. 고친 곳은 워크북 1-1에 한 줄 남겨 주시고요.\n\n오늘은 체계도와 학습목표, 판단 지점이 두 번 있는 날입니다. 손으로 먼저 쓰는 거, 처음엔 답답해도 나중에 고객 앞에서 “왜 이렇게 설계했어요?”라는 질문에 답할 수 있게 해 줍니다.\n\n오늘도 잘 부탁드려요.\n\n서지우 드림\n\n--\n서지우 · 과정개발팀 선임 · ㈜배움결", "", "전날(D1) G①·샘플 피드백에서 메모한 공통 실수로 마지막 문단을 바꿔 보냅니다 · 전날 밤 예약 전송"],
+  ["M1223-0", "2026-12-23", "08:40", "전체", "서지우 선임", "jiwoo.seo@baeumgyeol.co.kr", "과정개발팀장 devlead@baeumgyeol.co.kr", "[D3] 어제 설계서 피드백 — 교안 쓰기 전에 한 곳만", "안녕하세요, 서지우입니다.\n\n어제 설계서들 잘 봤습니다. 이틀 만에 체계도까지 온 건 정말 빠른 겁니다. 고객 확인에서 “빼 달라”는 요청을 받고도 근거로 설득할 문장을 써 둔 분들이 있었는데, 그게 바로 12월 30일에 쓰일 무기예요.\n\n다만 세 가지가 보였어요.\n\n1. TLO가 두 문장인 명세서가 있었습니다. 핵심 수행은 하나여야 평가가 선명해집니다. 나머지는 ILO로 내려 주세요.\n\n2. 평가표의 합격 기준이 학습목표의 정도(D)와 달랐습니다. 목표는 “빠짐없이”인데 기준은 “5개 이상”처럼요. 둘 중 하나로 맞춰 주세요.\n\n3. 어느 ILO에도 연결되지 않는 레슨이 코스맵에 남아 있었습니다. “회사 소개”, “비전 공유” 같은 레슨이요. 빼거나 10분으로 줄여 주세요.\n\n오늘은 교안을 씁니다. 교안은 설계가 실제 교실에서 말이 되는 곳이에요. 설계의 빈틈이 교안에서 가장 크게 드러납니다. 시작 전에 한 곳만 고쳐 주시고, 워크북 1번에 한 줄 남겨 주세요.\n\n그리고 오늘 오후 안내문은 고객사 이름으로 나가는 글입니다. 우리 말투가 아니라 그분들 말투로요.\n\n서지우 드림\n\n--\n서지우 · 과정개발팀 선임 · ㈜배움결", "", "전날(D2) G②·샘플 피드백의 공통 실수로 확정해 보냅니다 · 전날 밤 예약 전송"],
+  ["M1224-0", "2026-12-24", "08:40", "전체", "서지우 선임", "jiwoo.seo@baeumgyeol.co.kr", "과정개발팀장 devlead@baeumgyeol.co.kr", "[D4] 어제 교안 피드백 — 마지막 날, 한 곳만", "안녕하세요, 서지우입니다.\n\n어제 교안들, 정말 수업이 그려졌습니다. 몇 분 것은 제가 내일 바로 들고 들어가도 되겠다 싶었어요.\n\n다만 세 가지가 보였어요.\n\n1. 15분 넘게 한 덩어리로 된 활동이 있었습니다. 학습자는 10분이 넘으면 지금 무엇을 하는지 잊습니다. 5분 단위로 쪼개 주세요.\n\n2. 체크포인트가 “시간 조절”처럼 막연했습니다. “○분에 ○을 시작 못 하면 ○을 줄인다”로 써 주세요. 연습은 줄이지 않습니다.\n\n3. 안내문 첫 줄이 교육 소개로 시작하는 경우가 있었습니다. 첫 줄은 학습자의 문제입니다.\n\n오늘은 운영과 평가입니다. 교육은 교육장에서 끝나지 않아요. 오늘 계획이 그걸 증명하는 곳입니다. G③에서 보류가 남은 분은 그것부터, 나머지는 세 가지 중 하나를 고쳐서 워크북 1-1에 한 줄 남겨 주세요.\n\n1. 오후 심사, 응원합니다. 사업개발팀 강태호 팀장님은 숫자의 출처를 꼭 물어보십니다.\n\n2. 서지우 드림\n\n--\n서지우 · 과정개발팀 선임 · ㈜배움결", "", "전날(D3) G③ 판정의 공통 실수로 확정해 보냅니다 · 전날 밤 예약 전송"]
+];
+
 const TOKEN_DAYS = 60;
 
 const DEFAULT_DAYS = [
@@ -175,6 +190,7 @@ function setup() {
       mat.getRange(2, 6, n, 1).setValues(ids);
     }
   }
+  mailHead_();
   submitRoot_();
 }
 
@@ -187,7 +203,9 @@ function installTriggers() {
 }
 function remindMorning() {
   const d = days_().find(x => x.date === today_());
-  if (d) slack_(config_().SLACK_WEBHOOK, `:sunrise: 오늘 ${d.title}\n09:00 아침 Scrum을 써 주세요 → ${SITE}/wrapup/`);
+  if (!d) return;
+  const n = mails_().filter(m => m.date === d.date && m.at <= Date.now()).length;
+  slack_(config_().SLACK_WEBHOOK, `:sunrise: 오늘 ${d.title}\n09:00 아침 Scrum을 써 주세요 → ${SITE}/wrapup/` + (n ? `\n:envelope_with_arrow: 배움결 메일함에 새 메일 ${n}통 → ${SITE}/mail/` : ''));
 }
 function remindEvening() {
   const d = days_().find(x => x.date === today_());
@@ -247,7 +265,8 @@ function doPost(e) {
       hub: hubData_, testSet: testSet_, testClear: testClear_,
       subs: subsData_, submit: submit_, subDelete: subDelete_, subsAll: subsAll_,
       growth: growth_, growthSave: growthSave_, growthAll: growthAll_,
-      peer: peer_, peerSave: peerSave_, peerAll: peerAll_, peerReview: peerReview_
+      peer: peer_, peerSave: peerSave_, peerAll: peerAll_, peerReview: peerReview_,
+      mail: mail_, mailRead: mailRead_, mailAll: mailAll_, mailSave: mailSave_, mailDelete: mailDelete_
     }[b.action];
     if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
     return json_(fn(b));
@@ -1081,4 +1100,103 @@ function peerReview_(b) {
     n++;
   });
   return { ok: true, n: n, at: now.toISOString() };
+}
+
+/* ---------- 배움결 메일함 (/mail/) ---------- */
+/* 메일 1통 = '메일' 탭 1행. 받는 사람 = 전체 · 1팀 · 이름(쉼표로 여러 개). 날짜 + 시각이 되기 전에는 학습자에게 안 보입니다.
+ * 학습자가 메일을 열면 '메일읽음' 탭에 처음 연 시각이 남습니다. 메일을 쓰고 고치는 것은 강사, 열람 현황은 운영진·강사. */
+
+function mailHead_() {
+  [[SH.MAIL, H.MAIL], [SH.MAILREAD, H.MAILREAD]].forEach(([n, h]) => {
+    const s = sheet_(n);
+    if (s.getLastRow() === 0) { s.getRange('A:C').setNumberFormat('@'); s.appendRow(h); s.getRange(1, 1, 1, h.length).setFontWeight('bold'); s.setFrozenRows(1); }
+    else s.getRange(1, 1, 1, h.length).setValues([h]);
+  });
+  const s = sheet_(SH.MAIL);
+  if (s.getLastRow() === 1 && DEFAULT_MAILS.length) {
+    const now = new Date();
+    s.getRange(2, 1, DEFAULT_MAILS.length, H.MAIL.length).setValues(DEFAULT_MAILS.map(r => r.concat([now])));
+    s.setColumnWidth(9, 420); s.getRange('I:I').setWrap(true);
+  }
+}
+function hm_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'HH:mm');
+  const m = String(v || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '08:40';
+}
+function mails_() {
+  return rows_(SH.MAIL).filter(r => r[0] && r[7]).map(r => ({
+    id: String(r[0]).trim(), date: ymd_(r[1]), time: hm_(r[2]), to: String(r[3] || '').trim(), from: String(r[4] || ''), fromAddr: String(r[5] || ''),
+    cc: String(r[6] || ''), subject: String(r[7] || ''), body: String(r[8] || ''), files: mailFiles_(r[9]), note: String(r[10] || ''), at: kst_(ymd_(r[1]), hm_(r[2]))
+  }));
+}
+/** 첨부 칸: 줄마다 "제목 | https://..." (제목 없이 링크만 써도 됩니다) */
+function mailFiles_(v) {
+  return String(v || '').split(/\n/).map(x => x.trim()).filter(Boolean).map(x => {
+    const i = x.lastIndexOf('|'), title = i > 0 ? x.slice(0, i).trim() : '', url = (i > 0 ? x.slice(i + 1) : x).trim();
+    return /^https:\/\//.test(url) ? { title: title || '첨부 파일', url: url } : null;
+  }).filter(Boolean);
+}
+/** 이 사람에게 가는 메일인가: 받는 사람 칸의 '전체' · 팀 이름 · 이름(동명이인 표기 무시) 중 하나 */
+function mailFor_(m, name, team) {
+  return m.to.split(/[,，;\n]/).map(x => x.trim()).filter(Boolean).some(x => x === '전체' || x === team || x.replace(/\s+/g, '') === name.replace(/\s+/g, ''));
+}
+function mailReads_() {
+  return rows_(SH.MAILREAD).filter(r => r[0]).map(r => ({ key: String(r[0]), id: String(r[1]), name: String(r[2]), team: String(r[3]), at: iso_(r[4]) }));
+}
+function mailNow_(a, b) { const td = testDay_(a, b); return td ? kst_(td, '23:59') : Date.now(); }
+
+function mail_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const now = mailNow_(L.me, b), me = L.me.name, team = L.team.team;
+  const read = {}; mailReads_().filter(x => x.name === me).forEach(x => { read[x.id] = x.at; });
+  const list = mails_().filter(m => m.at <= now && mailFor_(m, me, team)).sort((x, y) => y.at - x.at)
+    .map(m => ({ id: m.id, date: m.date, time: m.time, to: m.to, from: m.from, fromAddr: m.fromAddr, cc: m.cc, subject: m.subject, body: m.body, files: m.files, read: read[m.id] || '' }));
+  const next = mails_().filter(m => m.at > now && mailFor_(m, me, team)).sort((x, y) => x.at - y.at)[0];
+  return { ok: true, me: me, team: team, client: L.team.client, mails: list, next: next ? next.date + ' ' + next.time : '' };
+}
+function mailRead_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const id = String(b.id || ''), m = mails_().find(x => x.id === id);
+  if (!m || !mailFor_(m, L.me.name, L.team.team) || m.at > mailNow_(L.me, b)) return { ok: false, error: '없는 메일입니다.' };
+  const key = id + '|' + L.me.name;
+  if (rowByKey_(SH.MAILREAD, 1, key)) return { ok: true, id: id };
+  mailHead_();
+  sheet_(SH.MAILREAD).appendRow([key, id, L.me.name, L.team.team, new Date()]);
+  return { ok: true, id: id, first: true };
+}
+function mailAll_(b) {
+  const s = staffOf_(b);
+  if (!s) return { ok: false, error: '운영진 · 강사 계정으로 들어와야 합니다.' };
+  const roster = {};
+  teams_().forEach(t => { roster[t.team] = members_(t.team); });
+  const days = days_().map(d => ({ date: d.date, title: d.title }));
+  return { ok: true, who: s.name, admin: s.admin, roster: roster, days: days, now: Date.now(),
+    mails: mails_().sort((x, y) => x.at - y.at), reads: mailReads_().map(x => ({ id: x.id, name: x.name, at: x.at })) };
+}
+function mailSave_(b) {
+  const s = staffOf_(b);
+  if (!s || !s.admin) return { ok: false, error: '메일은 강사 계정으로 씁니다.' };
+  const m = b.mail || {}, date = ymd_(m.date), time = hm_(m.time);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: '날짜를 골라 주세요.' };
+  if (!String(m.to || '').trim()) return { ok: false, error: '받는 사람을 골라 주세요.' };
+  if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
+  mailHead_();
+  const id = String(m.id || '').trim() || newId_('M');
+  const row = [id, date, time, String(m.to).trim().slice(0, 500), String(m.from || '').slice(0, 60), String(m.fromAddr || '').slice(0, 120),
+    String(m.cc || '').slice(0, 300), String(m.subject).trim().slice(0, 200), String(m.body || '').slice(0, 20000), String(m.files || '').slice(0, 3000),
+    String(m.note || '').slice(0, 500), new Date()];
+  const r = rowByKey_(SH.MAIL, 1, id);
+  if (r) sheet_(SH.MAIL).getRange(r, 1, 1, row.length).setValues([row]); else sheet_(SH.MAIL).appendRow(row);
+  return { ok: true, id: id };
+}
+function mailDelete_(b) {
+  const s = staffOf_(b);
+  if (!s || !s.admin) return { ok: false, error: '메일은 강사 계정으로 지웁니다.' };
+  const r = rowByKey_(SH.MAIL, 1, String(b.id || ''));
+  if (!r) return { ok: false, error: '없는 메일입니다.' };
+  sheet_(SH.MAIL).deleteRow(r);
+  return { ok: true };
 }
