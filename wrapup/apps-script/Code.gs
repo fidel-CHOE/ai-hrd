@@ -18,6 +18,7 @@
  *   코멘트 : 코멘트 1건 = 1행 (대상 = 이름 또는 '팀 전체')
  *   자료   : 날짜 | 제목 | 형식 | 링크 | 메모 | 번호   ← 과정 홈 Admin에서 넣습니다. 오늘 이후 자료는 잠김
  *   제출   : 과제 제출 1건 = 1행 (/submit/). 파일은 설정 SUBMIT_FOLDER_ID 폴더 › 팀_이름 폴더에 저장
+ *   성장진단 : 22일 성장 자기진단 1회 = 1행 (/growth/). 사람 × 회차(D1·D4·D22). 없으면 처음 저장할 때 만듭니다
  *
  * 슬랙(선택): 설정 SLACK_WEBHOOK = 전체·운영 채널 웹훅, 팀 탭 E열 = 팀 채널 웹훅.
  *   SOS · 코멘트가 생기면 알림. installTriggers()를 한 번 실행하면 수업일 08:50 · 17:30 알림.
@@ -26,7 +27,7 @@
 const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
-  DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출' };
+  DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단' };
 const H = {
   TEAMS: ['팀', '팀코드(자동)', '고객사', '(안 씀)', '슬랙 웹훅(선택)'],
   ROSTER: ['이름', '팀', '비밀번호(자동)', '마지막 접속'],
@@ -36,8 +37,16 @@ const H = {
   DECISIONS: ['결정번호', '날짜', '팀', '결정', '이유·근거', '담당', '상태', '남긴 사람', '저장시각', '마지막 수정'],
   COMMENTS: ['번호', '날짜', '팀', '대상', '작성자', '내용', '시각', '작성자 구분', '수정시각'],
   MATERIALS: ['날짜', '제목', '형식', '링크', '메모', '번호'],
-  SUBMIT: ['번호', '날짜', '팀', '이름', '종류', '파일 이름', '링크', '크기(KB)', '제출시각', '상태', '메모', '파일ID']
+  SUBMIT: ['번호', '날짜', '팀', '이름', '종류', '파일 이름', '링크', '크기(KB)', '제출시각', '상태', '메모', '파일ID'],
+  GROWTH: ['키', '회차', '팀', '이름', '점수(1~12번, JSON)', '가장 많이 오른 문항', '그 증거 산출물', '한 줄', '저장시각', '처음 저장']
 };
+/** 22일 성장 자기진단: 회차와 여는 날(이 날부터 쓸 수 있고, 다음 회차가 열리면 앞 회차는 잠깁니다). 화면(growth/index.html)과 같게 */
+const GROWTH_ROUNDS = [
+  { id: 'D1', date: '2026-12-21', label: 'D1 아침 (12/21)' },
+  { id: 'D4', date: '2026-12-24', label: 'D4 회고 (12/24)' },
+  { id: 'D22', date: '2027-01-25', label: 'D22 최종 발표 날 (1/25)' }
+];
+const GROWTH_N = 12;
 /** 제출 종류(화면과 같게) */
 const SUBMIT_KINDS = ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처', '제안서', '기타'];
 const TEAM_ALL = '팀 전체';
@@ -140,7 +149,7 @@ function setup() {
     days.appendRow(['날짜', '구분', '주요 내용', '오늘의 질문']);
     days.getRange(2, 1, DEFAULT_DAYS.length, 4).setValues(DEFAULT_DAYS);
   }
-  [[SH.ENTRIES, H.ENTRIES], [SH.TEAMDAY, H.TEAMDAY], [SH.DECISIONS, H.DECISIONS], [SH.COMMENTS, H.COMMENTS], [SH.SUBMIT, H.SUBMIT]].forEach(([n, h]) => {
+  [[SH.ENTRIES, H.ENTRIES], [SH.TEAMDAY, H.TEAMDAY], [SH.DECISIONS, H.DECISIONS], [SH.COMMENTS, H.COMMENTS], [SH.SUBMIT, H.SUBMIT], [SH.GROWTH, H.GROWTH]].forEach(([n, h]) => {
     const s = sheet_(n);
     if (s.getLastRow() === 0) { s.getRange('A:C').setNumberFormat('@'); s.appendRow(h); s.setFrozenRows(1); }
     else s.getRange(1, 1, 1, h.length).setValues([h]);
@@ -226,7 +235,8 @@ function doPost(e) {
       hubAdmin: hubAdmin_, materialSave: materialSave_, materialDelete: materialDelete_, resetPw: resetPw_,
       driveList: driveList_, driveInfo: driveInfo_, driveShare: driveShare_,
       hub: hubData_, testSet: testSet_, testClear: testClear_,
-      subs: subsData_, submit: submit_, subDelete: subDelete_, subsAll: subsAll_
+      subs: subsData_, submit: submit_, subDelete: subDelete_, subsAll: subsAll_,
+      growth: growth_, growthSave: growthSave_, growthAll: growthAll_
     }[b.action];
     if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
     return json_(fn(b));
@@ -502,7 +512,7 @@ function testClear_(b) {
   if (!a) return { ok: false, error: '테스트 계정만 쓸 수 있습니다.' };
   let n = 0;
   rows_(SH.SUBMIT).filter(r => String(r[3]).trim() === a.name && r[11]).forEach(r => { try { DriveApp.getFileById(String(r[11])).setTrashed(true); } catch (e) { } });
-  [[SH.ENTRIES, 4], [SH.TEAMDAY, 6], [SH.DECISIONS, 7], [SH.COMMENTS, 4], [SH.SUBMIT, 3]].forEach(([name, col]) => {
+  [[SH.ENTRIES, 4], [SH.TEAMDAY, 6], [SH.DECISIONS, 7], [SH.COMMENTS, 4], [SH.SUBMIT, 3], [SH.GROWTH, 3]].forEach(([name, col]) => {
     const s = sheet_(name);
     if (s.getLastRow() < 2) return;
     const v = s.getRange(2, 1, s.getLastRow() - 1, Math.max(s.getLastColumn(), col + 1)).getValues();
@@ -880,4 +890,70 @@ function subsAll_(b) {
   let folder = '';
   try { folder = submitRoot_().getUrl(); } catch (e) { }
   return Object.assign({ ok: true, who: s.name, roster: roster, kinds: SUBMIT_KINDS, subs: subs_(), folder: folder }, publicInfo_());
+}
+
+
+/* ---------- 22일 성장 자기진단 (/growth/) ---------- */
+
+function growthRows_() {
+  return rows_(SH.GROWTH).filter(r => r[0]).map(r => {
+    let sc = []; try { sc = JSON.parse(r[4] || '[]'); } catch (e) { sc = []; }
+    return { round: String(r[1]), team: String(r[2]), name: String(r[3]), scores: sc, best: String(r[5] || ''), evidence: String(r[6] || ''),
+      note: String(r[7] || ''), savedAt: iso_(r[8]) };
+  });
+}
+/** 회차 상태: open(지금 쓸 수 있음) · locked(다음 회차가 열려 잠김) · future(아직) */
+function growthState_(day) {
+  return GROWTH_ROUNDS.map((g, i) => {
+    const next = GROWTH_ROUNDS[i + 1];
+    const st = day < g.date ? 'future' : (next && day >= next.date ? 'locked' : 'open');
+    return Object.assign({}, g, { state: st });
+  });
+}
+function growthDay_(a, b) { return testDay_(a, b) || today_(); }
+function avg_(list) {
+  const out = [];
+  for (let i = 0; i < GROWTH_N; i++) {
+    const v = list.map(x => Number(x.scores[i])).filter(n => n >= 1 && n <= 5);
+    out.push(v.length ? Math.round(v.reduce((s, n) => s + n, 0) / v.length * 100) / 100 : null);
+  }
+  return out;
+}
+function growth_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const day = growthDay_(L.me, b), all = growthRows_();
+  const mine = all.filter(x => x.name === L.me.name);
+  const avg = {};
+  GROWTH_ROUNDS.forEach(g => {
+    const r = all.filter(x => x.round === g.id);
+    avg[g.id] = { team: avg_(r.filter(x => x.team === L.team.team)), all: avg_(r), n: r.length, teamN: r.filter(x => x.team === L.team.team).length };
+  });
+  return { ok: true, me: L.me.name, team: L.team.team, today: day, rounds: growthState_(day), mine: mine, avg: avg };
+}
+function growthSave_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  if (config_().OPEN === 'N' && !L.me.test) return { ok: false, error: '지금은 저장을 받지 않습니다.' };
+  const g = growthState_(growthDay_(L.me, b)).find(x => x.id === b.round);
+  if (!g) return { ok: false, error: '없는 회차입니다.' };
+  if (g.state === 'future') return { ok: false, error: g.label + ' 진단은 아직 열리지 않았습니다.' };
+  if (g.state === 'locked' && !L.me.test) return { ok: false, error: g.label + ' 진단은 다음 회차가 열려 잠겼습니다.' };
+  const sc = (Array.isArray(b.scores) ? b.scores : []).slice(0, GROWTH_N).map(n => { n = Number(n); return n >= 1 && n <= 5 ? Math.round(n) : null; });
+  while (sc.length < GROWTH_N) sc.push(null);
+  if (sc.some(n => n === null)) return { ok: false, error: '12문항을 모두 골라 주세요.' };
+  const sh = sheet_(SH.GROWTH);
+  if (sh.getLastRow() === 0) { sh.appendRow(H.GROWTH); sh.getRange(1, 1, 1, H.GROWTH.length).setFontWeight('bold'); sh.setFrozenRows(1); }
+  const key = L.me.name + '|' + g.id, now = new Date();
+  const old = upsert_(SH.GROWTH, key, [key, g.id, L.team.team, L.me.name, JSON.stringify(sc),
+    String(b.best || '').slice(0, 10), String(b.evidence || '').slice(0, 500), String(b.note || '').slice(0, 500), now, undefined]);
+  if (!old) { const r = rowByKey_(SH.GROWTH, 1, key); if (r) sheet_(SH.GROWTH).getRange(r, 10).setValue(now); }
+  return { ok: true, round: g.id, savedAt: now.toISOString() };
+}
+function growthAll_(b) {
+  const s = staffOf_(b);
+  if (!s) return { ok: false, error: '운영진 · 강사 계정으로 들어와야 합니다.' };
+  const roster = {};
+  teams_().forEach(t => { roster[t.team] = members_(t.team); });
+  return { ok: true, who: s.name, roster: roster, rounds: growthState_(today_()), rows: growthRows_() };
 }
