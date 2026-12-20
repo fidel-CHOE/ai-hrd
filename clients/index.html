@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>배움결 고객사 소개</title>
+<title>㈜배움결 · 회사 소개와 고객사</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <style>
 /* VOICE: 수습 컨설턴트에게 건네는 사례 읽기 자료, 차분하고 이야기체
@@ -69,9 +69,132 @@ td:first-child{white-space:nowrap}
 .pager a{text-decoration:none;color:var(--sub)}
 footer{text-align:center;color:var(--sub);font-size:13px;padding:22px}
 section{display:none}section.on{display:block}
+.sm{font-size:14px;color:var(--sub);font-weight:400}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;margin:26px 0 6px}
+.stats div{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stats b{display:block;font-size:32px;line-height:1.1;color:var(--acc)}
+.stats span{display:block;font-weight:700;margin-top:4px}.stats small{color:var(--sub);font-size:13.5px}
+.mv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin:12px 0}
+.mv div{background:var(--tint);border-radius:12px;padding:16px 20px}
+.mv div.m{background:var(--navy);color:#fff}
+.mv small{display:block;color:var(--acc);font-weight:700;font-size:13.5px}
+.mv b{font-size:19px;line-height:1.4}
+.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:12px 0}
+.vals div{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.vals i{font-style:normal;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700}
+.vals b{display:block;font-size:17px;margin:8px 0 4px}.vals p{font-size:14.5px;line-height:1.6;margin:0 0 10px}
+.vals em{font-style:normal;font-size:12.5px;font-weight:700;background:var(--tint);border-radius:20px;padding:2px 10px}
+.org{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:20px 16px;margin:12px 0}
+.org .ceo{width:min(220px,100%);margin:0 auto;background:var(--navy);color:#fff;border-radius:10px;text-align:center;padding:8px}
+.org .ceo small{display:block;opacity:.75;font-size:12.5px}.org .ceo b{font-size:19px}
+.org .branch{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:30px}
+.org .branch:before{content:"";position:absolute;top:-16px;left:16.6%;right:16.6%;border-top:2px solid var(--line)}
+.org .branch:after{content:"";position:absolute;top:-30px;left:50%;height:14px;border-left:2px solid var(--line)}
+.org .t{position:relative;background:var(--tint);border-radius:10px;padding:12px 14px;font-size:14.5px;line-height:1.6}
+.org .t:before{content:"";position:absolute;top:-16px;left:50%;height:16px;border-left:2px solid var(--line)}
+.org .t.us{background:light-dark(#fde8e9,#3a2230);outline:2px solid var(--acc)}
+.org .t h4{margin:0 0 6px;font-size:16px}.org .t h4 span{font-weight:400;color:var(--sub);font-size:13px}
+.org .t p{margin:0 0 6px}.org .t small{color:var(--sub)}
+.org mark{display:block;margin-top:8px;background:var(--acc);color:#fff;border-radius:20px;padding:2px 10px;font-size:13px;font-weight:700;text-align:center}
+.flow5{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:8px;margin:12px 0 6px}
+.flow5 div{background:var(--navy);color:#fff;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.5}
+.flow5 div.p6{background:var(--acc)}
+.flow5 b{display:block;font-size:15px}.flow5 span{display:block;opacity:.9}.flow5 em{display:block;font-style:normal;font-weight:700;margin-top:4px;font-size:13px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px;margin:22px 0 6px}
+.facts div{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14.5px;line-height:1.5}
+.facts small{display:block;color:var(--sub);font-size:12.5px;font-weight:700}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:12px 0}
+.roles div{border-radius:12px;padding:14px 16px;background:var(--tint)}
+.roles div.mine{background:var(--cc);color:#fff}
+.roles b{display:block;font-size:22px}.roles span{display:block;font-size:14.5px;line-height:1.6}
+@media(max-width:600px){.org .branch{grid-template-columns:1fr}.org .branch:before,.org .t:before{display:none}}
 @media(max-width:600px){.map{grid-template-columns:1fr}.map .ar{transform:rotate(90deg)}table{font-size:14px}td:first-child{white-space:normal}}
 </style></head><body>
-<nav class="top"><b>㈜배움결 수습 프로젝트</b><a class="bg-keep" href="#home">안내</a><a class="bg-keep" href="#hangyeol">한결생활</a><a class="bg-keep" href="#codestep">코드스텝</a><a class="bg-keep" href="#bluetomorrow">푸른내일</a><a class="bg-keep" href="#brew">브루앤코</a></nav>
+<nav class="top"><b>㈜배움결</b><a class="bg-keep" href="#about">회사 소개</a><a class="bg-keep" href="#home">프로젝트 안내</a><a class="bg-keep" href="#hangyeol">한결생활</a><a class="bg-keep" href="#codestep">코드스텝</a><a class="bg-keep" href="#bluetomorrow">푸른내일</a><a class="bg-keep" href="#brew">브루앤코</a></nav>
+
+<!-- ============ 배움결 회사 소개 ============ -->
+<section id="s-about" data-c="#1E2761">
+<div class="hero"><div class="in"><div class="k">㈜배움결 · HRD 컨설팅 · since 2015</div><h1>교육이 끝난 뒤에도<br>일이 바뀌게 만드는 회사</h1><p>요구분석부터 프로그램 설계, 과정 개발, 운영, 성과 보고까지. 고객사의 문제 하나를 끝까지 함께 풉니다.</p></div></div>
+<main>
+<div class="stats">
+<div><b>2015</b><span>설립</span><small>한지원 대표 창업</small></div>
+<div><b>13명</b><span>임직원</span><small>+ 수습 컨설턴트 16명</small></div>
+<div><b>140곳</b><span>함께한 고객사</span><small>제조 · 교육 · 공공 · 서비스</small></div>
+<div><b>92%</b><span>재의뢰율</span><small>2026년 기준</small></div>
+</div>
+
+<h2>회사 소개</h2>
+<p>㈜배움결은 기업과 기관이 "교육을 해 봤는데 바뀌는 게 없다"고 할 때 찾는 HRD 컨설팅사입니다. 배움결은 교육 한 번을 팔지 않습니다. 고객사의 문제 하나를 풀 수 있도록 여러 과정과 운영 체계를 묶은 <b>프로그램</b>을 만들고, 고객사 담당자가 혼자서도 돌릴 수 있을 때까지 함께합니다.</p>
+<table><tr><th>항목</th><th>내용</th></tr>
+<tr><td>회사명</td><td>㈜배움결 (Baeumgyeol HRD Consulting)</td></tr>
+<tr><td>대표이사</td><td>한지원 · 대기업 인재개발원에서 15년 일한 뒤 2015년 창업</td></tr>
+<tr><td>위치</td><td>서울 성동구 성수동</td></tr>
+<tr><td>임직원</td><td>13명 (과정개발팀 6 · 사업개발팀 3 · 운영지원팀 3 · 대표)</td></tr>
+<tr><td>메일</td><td>이름@baeumgyeol.co.kr · 고객사 의뢰 메일은 대표 앞(jwhan@)으로 옵니다</td></tr>
+<tr><td>하는 일</td><td>프로그램 컨설팅 · 과정 개발 · 교육 운영 대행 · AI 학습 도구</td></tr></table>
+
+<h2>미션과 비전</h2>
+<div class="mv">
+<div class="m"><small>미션</small><b>교육이 끝난 뒤에도 일이 바뀌게 한다</b></div>
+<div><small>비전 2030</small><b>고객사가 "우리 HRD팀"이라고 부르는 파트너</b></div>
+</div>
+
+<h2>핵심 가치 <small class="sm">여러분의 Gate 기준도 여기서 나왔습니다</small></h2>
+<div class="vals">
+<div><i>1</i><b>진짜 문제부터</b><p>의뢰 메일의 요청은 출발점일 뿐입니다. 사람을 만나고 자료를 읽어 원인을 찾습니다.</p><em>Gate · 니즈</em></div>
+<div><i>2</i><b>숫자로 말한다</b><p>"좋았다"가 아니라 무엇이 얼마나 바뀌었는지 잴 수 있게 설계합니다.</p><em>Gate · 측정</em></div>
+<div><i>3</i><b>앞뒤가 맞게</b><p>문제 → 목표 → 과정 → 평가가 한 줄로 이어지는지 늘 확인합니다.</p><em>Gate · 정합성</em></div>
+<div><i>4</i><b>고객이 돌릴 수 있게</b><p>우리가 떠난 뒤에도 고객사 담당자 한 사람이 운영할 수 있어야 합니다.</p><em>Gate · 실현 가능성</em></div>
+</div>
+
+<h2>조직도</h2>
+<div class="org">
+<div class="ceo"><small>대표이사</small><b>한지원</b></div>
+<div class="branch">
+<div class="t us"><h4>과정개발팀 <span>6명</span></h4><p><b>팀장</b> · 강사가 맡습니다<br><b>서지우 선임</b> · 여러분의 사수<br>컨설턴트 4명</p><small>요구분석 · 프로그램 설계 · 과정 개발</small><mark>+ 수습 컨설턴트 16명 (여러분)</mark></div>
+<div class="t"><h4>사업개발팀 <span>3명</span></h4><p><b>강태호 팀장</b><br>매니저 2명</p><small>의뢰 접수 · 제안서 승인 · 계약</small></div>
+<div class="t"><h4>운영지원팀 <span>3명</span></h4><p><b>조은비 매니저</b><br>담당 2명</p><small>교육 운영 대행 · 훈련 신고 · 정산</small></div>
+</div></div>
+
+<h2>함께 일하는 사람</h2>
+<div class="ppl">
+<div class="pp"><i>대표이사</i><b>한지원</b><span>네 고객사의 의뢰 메일을 받은 사람. 12/30 어느 제안서가 뽑혔는지도 대표가 알립니다.</span></div>
+<div class="pp"><i>과정개발팀장</i><b>강사</b><span>D1~D4 내내 함께합니다. 고객사 브리프를 전달하고 Gate 판정을 봅니다.</span></div>
+<div class="pp"><i>과정개발팀 선임</i><b>서지우</b><span>여러분의 사수. D2~D4 아침 8시 40분 슬랙에 전날 산출물에서 고칠 곳 세 가지를 올립니다.</span></div>
+<div class="pp"><i>사업개발팀장</i><b>강태호</b><span>제안서 승인자. D4 G④ 제안 심사에서 고객 입장으로 날카롭게 묻습니다.</span></div>
+</div>
+
+<h2>연혁</h2>
+<div class="tl">
+<div><b>2015</b>한지원 대표가 성수동 작은 사무실에서 3명으로 창업</div>
+<div><b>2017</b>첫 공공기관 연간 프로그램 수주. 과정개발팀을 만듦</div>
+<div><b>2019</b>운영지원팀 신설. 신청부터 결과 보고까지 맡는 운영 대행 시작</div>
+<div><b>2021</b>흩어진 현장을 위한 온라인·블렌디드 운영 체계</div>
+<div><b>2024</b>학습도우미·운영 자동화 같은 AI 도구를 프로그램에 넣기 시작</div>
+<div><b>2026.12</b>수습 컨설턴트 16명 입사 · 의뢰 4건 접수</div>
+</div>
+
+<h2>의뢰 한 건은 이렇게 흘러갑니다</h2>
+<div class="flow5">
+<div><b>의뢰 접수</b><span>고객사 메일</span><em>12/21 D1</em></div>
+<div><b>요구분석</b><span>인터뷰 · 자료로 진짜 문제</span><em>D1 · G①</em></div>
+<div><b>프로그램 설계</b><span>체계도 · 목표 · 핵심 과정</span><em>D2~D3 · G②③</em></div>
+<div><b>제안</b><span>제안서 · 경쟁 PT</span><em>D4 G④ · 12/30</em></div>
+<div class="p6"><b>개발 · 운영</b><span>과정 실물 · 운영 체계 · 파일럿</span><em>P6 · 1/19</em></div>
+<div class="p6"><b>성과 보고</b><span>결과보고서 · 발표회</span><em>1/25</em></div>
+</div>
+<p class="sm">왼쪽 네 칸은 P4에서 혼자, 오른쪽 두 칸은 P6에서 팀으로 합니다.</p>
+
+<h2>지금 진행 중인 의뢰</h2>
+<div class="cards">
+<a class="card" style="--c:#2f7d5b" href="#hangyeol"><small>1팀 · 생활용품 제조</small><b>㈜한결생활</b><span>신입 정착 프로그램</span></a>
+<a class="card" style="--c:#3557c4" href="#codestep"><small>2팀 · 성인 IT 교육기관</small><b>코드스텝 아카데미</b><span>강사 AI 활용 역량 프로그램</span></a>
+<a class="card" style="--c:#2a8a8a" href="#bluetomorrow"><small>3팀 · 비영리 청소년 기관</small><b>푸른내일청소년재단</b><span>소진 예방 프로그램</span></a>
+<a class="card" style="--c:#a8642a" href="#brew"><small>4팀 · 카페 프랜차이즈</small><b>㈜브루앤코</b><span>가맹점주 아카데미</span></a>
+</div>
+<div class="box warm">㈜배움결과 등장하는 회사·사람·숫자는 모두 이 과정을 위해 지어낸 교육용 가상 설정입니다. 포트폴리오에는 "가상 기업 의뢰 기반"이라고 적어 주세요.</div>
+<div class="pager"><span></span><a href="#home">프로젝트 안내 →</a></div>
+</main></section>
 
 <!-- ============ 안내 ============ -->
 <section id="s-home" data-c="#1E2761">
@@ -107,8 +230,13 @@ section{display:none}section.on{display:block}
 <a class="card" style="--c:#a8642a" href="#brew"><small>카페 프랜차이즈</small><b>㈜브루앤코</b><span>본사 38명 · 가맹점 120개</span><p>"점주님들이 정기적으로 다시 배우는 아카데미를 열고 싶습니다."</p></a>
 </div>
 
-<h2>선호 조사</h2>
-<p>네 회사를 다 읽고 12월 9일(수)에 1~3순위를 냅니다. 팀은 4~5명입니다. 1순위를 먼저 반영하고, 한 회사에 몰리면 2순위로 조정합니다. 최종 편성은 강사가 정합니다. 순위를 고를 때는 "이 회사 사람들을 만나 진짜 문제를 찾아보고 싶은가"를 기준으로 삼아 보세요.</p>
+<h2>팀과 두 역할</h2>
+<p>팀은 16명, 네 팀 네 명씩입니다. 팀 번호가 곧 위탁사로 맡는 회사이고, 같은 테이블은 다른 한 회사의 고객 역할도 맡습니다. D1 오후 인터뷰에서 고객 역할로 맡은 회사가 P6에서 HRD 담당자로 운영을 맡을 회사이고, 12/30에는 그 회사의 선정위원회가 됩니다.</p>
+<table><tr><th>팀</th><th>위탁사(배움결)로 만드는 회사</th><th>고객 역할 · HRD 담당자로 맡는 회사</th></tr>
+<tr><td>1팀</td><td>㈜한결생활</td><td>코드스텝 아카데미</td></tr>
+<tr><td>2팀</td><td>코드스텝 아카데미</td><td>푸른내일청소년재단</td></tr>
+<tr><td>3팀</td><td>푸른내일청소년재단</td><td>㈜브루앤코</td></tr>
+<tr><td>4팀</td><td>㈜브루앤코</td><td>㈜한결생활</td></tr></table>
 <div class="box warm">등장하는 회사, 기관, 사람, 숫자는 모두 이 과정을 위해 지어낸 교육용 가상 설정입니다.</div>
 </main></section>
 
@@ -116,6 +244,8 @@ section{display:none}section.on{display:block}
 <section id="s-hangyeol" data-c="#2f7d5b">
 <div class="hero"><div class="in"><div class="k">고객사 · 생활용품 제조</div><h1>㈜한결생활</h1><p>세제와 물티슈를 만드는 회사. 신입을 뽑는데 자꾸 나갑니다.</p></div></div>
 <main>
+<div class="facts"><div><small>설립</small>2011년 · 박성근 대표</div><div><small>규모</small>임직원 182명 (본사 46 · 공장 136)</div><div><small>매출</small>약 410억 원 (2025)</div><div><small>위치</small>서울 영등포 본사 · 충북 음성 공장</div><div><small>교육 담당</small>전담자 없음 · 총무팀 윤미래 주임이 겸임</div><div><small>의뢰</small>신입 정착 프로그램 · 12/16 메일</div><div><small>언제까지</small>2027년 1분기 채용 전에 첫 단계</div><div><small>대상</small>입사 첫날~1년 신입 (공장 2교대)</div></div>
+
 <h2>작은 세제 공장에서 시작한 회사</h2>
 <p>한결생활은 2011년, 생산 현장에서 20년을 일한 박성근 대표가 세운 회사입니다. 처음에는 주방세제 하나를 만들어 동네 마트에 납품했습니다. 2014년에 충북 음성에 공장을 짓고 세탁세제를 더했고, 2018년에는 물티슈 라인을 들였습니다.</p>
 <p>2021년부터는 대형마트의 자체 상표(PB) 상품을 대신 만들어 주는 일을 시작했습니다. 이 일이 빠르게 늘어 지금은 매출의 40%가 PB에서 나옵니다. 2025년 매출은 약 410억 원으로, 전년보다 4% 늘었습니다.</p>
@@ -154,15 +284,20 @@ section{display:none}section.on{display:block}
 <tr><td>P4 · 개인</td><td>네 사람을 인터뷰하고 입퇴사 자료를 읽어 신입이 떠나는 진짜 이유를 찾습니다. 그 이유를 풀 과정들을 묶어 신입 정착 프로그램 체계도를 그리고, 핵심 과정 하나를 설계해 제안서로 냅니다.</td></tr>
 <tr><td>P6 · 팀</td><td>뽑힌 제안서의 과정을 팀원이 하나씩 만듭니다. 교대 근무자가 많은 공장에 맞는 신청·안내·학습 지원·결과 보고 체계를 갖추고 파일럿으로 돌려 봅니다.</td></tr>
 <tr><td>어려운 점</td><td>교육 담당자가 없는 회사입니다. 프로그램이 끝난 뒤에도 총무팀 한 사람이 돌릴 수 있어야 합니다.</td></tr></table>
+<h2>이 회사와 우리 팀</h2>
+<div class="roles"><div class="mine"><b>1팀</b><span>위탁사 ㈜배움결로 이 회사의 프로그램을 만듭니다. P4에서 한 사람이 하나씩 제안서를 쓰고, 12/30에 뽑힌 제안서로 P6을 진행합니다.</span></div>
+<div><b>4팀</b><span>이 회사의 고객 역할입니다. D1 오후 인터뷰에서 네 사람을 맡고, 12/30 선정위원회가 되고, P6에서 HRD 담당자로 운영을 맡습니다.</span></div></div>
 <div class="box ask"><b>읽고 나서 스스로 물어볼 것</b> · 답은 이 글에 없습니다.<ol><li>신입이 3개월 안에 나가는 이유가 정말 "마음가짐"일까요? 다른 이유라면 무엇일 수 있을까요?</li><li>신입 정착 프로그램이라면 신입 말고 누구의 과정이 들어가야 할까요?</li><li>네 사람 가운데 가장 먼저 만나고 싶은 사람은 누구이고, 무엇을 묻고 싶나요?</li></ol></div>
 <div class="box">이런 분께 잘 맞아요: 제조 현장, 신입 온보딩과 조직 적응에 관심 있는 분. "뭐 좀 해 주세요"라는 막연한 요청 속에서 진짜 문제를 찾아내고 싶은 분.</div>
-<div class="pager"><a href="#home">← 안내</a><a href="#codestep">코드스텝 아카데미 →</a></div>
+<div class="pager"><a href="#home">← 프로젝트 안내</a><a href="#codestep">코드스텝 아카데미 →</a></div>
 </main></section>
 
 <!-- ============ 코드스텝 ============ -->
 <section id="s-codestep" data-c="#3557c4">
 <div class="hero"><div class="in"><div class="k">고객사 · 성인 IT 교육기관</div><h1>코드스텝 아카데미</h1><p>코딩을 가르치는 학원. 강사들이 수업 준비에 너무 많은 시간을 씁니다.</p></div></div>
 <main>
+<div class="facts"><div><small>설립</small>2017년 · 정도윤 원장</div><div><small>규모</small>임직원 32명 · 전임 강사 18명 + 외부 강사 약 20명</div><div><small>매출</small>약 62억 원 (2025) · 국비 70%</div><div><small>위치</small>강남 캠퍼스 · 신촌 캠퍼스</div><div><small>교육 담당</small>전담자 없음 · 허성민 교무팀장</div><div><small>의뢰</small>강사 AI 활용 역량 프로그램 · 12/18 메일</div><div><small>언제까지</small>2027년 1월 중, 수업 없는 시간대</div><div><small>조건</small>준비 시간이 실제로 줄었는지 측정</div></div>
+
 <h2>개발자가 세운 코딩 학원</h2>
 <p>코드스텝 아카데미(㈜코드스텝에듀)는 2017년, 개발자 출신 정도윤 원장이 세운 성인 대상 코딩·데이터 교육기관입니다. 강남 캠퍼스 하나로 시작해 2021년에 신촌 캠퍼스를 열었습니다. 웹 개발, 데이터 분석, AI 기초 같은 과정을 12~24주 동안 가르칩니다.</p>
 <p>매출의 70%는 국비지원 과정(K-디지털 트레이닝, 내일배움카드)에서, 30%는 수강생이 직접 내는 자비 과정에서 나옵니다. 2025년 매출은 약 62억 원입니다. 2026년에 국비 과정이 늘면서 동시에 운영하는 과정이 8개에서 12개가 됐습니다.</p>
@@ -197,6 +332,9 @@ section{display:none}section.on{display:block}
 <tr><td>P4 · 개인</td><td>강사별 준비 시간 자료를 읽고 네 사람을 인터뷰해 시간이 어디서 새는지 찾습니다. 그것을 줄일 과정들을 묶어 프로그램 체계도를 그리고, 핵심 과정 하나와 측정 방법을 설계해 제안서로 냅니다.</td></tr>
 <tr><td>P6 · 팀</td><td>뽑힌 제안서의 과정을 팀원이 하나씩 만듭니다. 교육 전후 준비 시간을 모으고 원장에게 보여 줄 수 있는 운영 체계를 갖추고 파일럿으로 돌려 봅니다.</td></tr>
 <tr><td>어려운 점</td><td>"몇 시간 줄었나요"에 숫자로 답해야 합니다. 측정 설계가 약하면 원장은 바로 접습니다.</td></tr></table>
+<h2>이 회사와 우리 팀</h2>
+<div class="roles"><div class="mine"><b>2팀</b><span>위탁사 ㈜배움결로 이 회사의 프로그램을 만듭니다. P4에서 한 사람이 하나씩 제안서를 쓰고, 12/30에 뽑힌 제안서로 P6을 진행합니다.</span></div>
+<div><b>1팀</b><span>이 회사의 고객 역할입니다. D1 오후 인터뷰에서 네 사람을 맡고, 12/30 선정위원회가 되고, P6에서 HRD 담당자로 운영을 맡습니다.</span></div></div>
 <div class="box ask"><b>읽고 나서 스스로 물어볼 것</b> · 답은 이 글에 없습니다.<ol><li>모든 강사가 똑같이 오래 준비할까요? 준비 시간이 길고 짧은 강사는 무엇이 다를까요?</li><li>ChatGPT 계정을 받은 지 석 달이 지났는데 왜 준비 시간이 그대로일까요?</li><li>"준비 시간이 줄었다"는 것을 무엇으로, 언제 재면 원장이 믿을까요?</li></ol></div>
 <div class="box">이런 분께 잘 맞아요: 에듀테크와 AI 활용 교육, 강사 양성에 관심 있는 분. 숫자와 데이터로 설득하는 일을 좋아하는 분.</div>
 <div class="pager"><a href="#hangyeol">← 한결생활</a><a href="#bluetomorrow">푸른내일청소년재단 →</a></div>
@@ -206,6 +344,8 @@ section{display:none}section.on{display:block}
 <section id="s-bluetomorrow" data-c="#2a8a8a">
 <div class="hero"><div class="in"><div class="k">고객사 · 비영리 청소년 기관</div><h1>푸른내일청소년재단</h1><p>청소년센터 여섯 곳을 운영하는 재단. 선생님들이 지쳐서 떠납니다.</p></div></div>
 <main>
+<div class="facts"><div><small>설립</small>2008년 · 재단법인</div><div><small>규모</small>임직원 50명 (사무국 8 · 지도사 42)</div><div><small>예산</small>약 38억 원 (2025) · 지자체 위탁비 82%</div><div><small>위치</small>수도권 청소년센터 6곳 (A~F)</div><div><small>교육 담당</small>전담자 없음 · 사무국 정해나 주임</div><div><small>의뢰</small>소진 예방 프로그램 · 12/17 메일</div><div><small>언제까지</small>2027년 상반기 안</div><div><small>제약</small>예산이 적고 42명이 모이기 어려움</div></div>
+
 <h2>청소년 곁을 지켜 온 재단</h2>
 <p>재단법인 푸른내일청소년재단은 2008년에 설립되어, 지자체로부터 청소년센터 운영을 위탁받아 상담과 활동 프로그램을 운영하고 위기 청소년을 지원합니다. 지금은 수도권에서 센터 여섯 곳(A~F)을 운영합니다.</p>
 <p>2025년 예산은 약 38억 원이고, 82%가 지자체 위탁비, 12%가 후원, 6%가 기타 수입입니다. 위탁비는 해마다 평가를 받아 이어집니다. 예산이 넉넉한 기관은 아닙니다.</p>
@@ -240,6 +380,9 @@ section{display:none}section.on{display:block}
 <tr><td>P4 · 개인</td><td>센터별 근무·퇴사 자료를 읽고 네 사람을 인터뷰해 선생님들을 지치게 하는 원인을 찾습니다. 그 원인을 풀 과정들을 묶어 프로그램 체계도를 그리고, 핵심 과정 하나를 설계해 제안서로 냅니다.</td></tr>
 <tr><td>P6 · 팀</td><td>뽑힌 제안서의 과정을 팀원이 하나씩 만듭니다. 여섯 센터에 흩어진 인원을 적은 예산으로 모으는 비대면·순회 운영과 안내 체계를 갖추고 파일럿으로 돌려 봅니다.</td></tr>
 <tr><td>어려운 점</td><td>예산과 시간이 늘 부족합니다. 선생님들에게 짐이 하나 더 늘어나는 프로그램이 되면 안 됩니다.</td></tr></table>
+<h2>이 회사와 우리 팀</h2>
+<div class="roles"><div class="mine"><b>3팀</b><span>위탁사 ㈜배움결로 이 회사의 프로그램을 만듭니다. P4에서 한 사람이 하나씩 제안서를 쓰고, 12/30에 뽑힌 제안서로 P6을 진행합니다.</span></div>
+<div><b>2팀</b><span>이 회사의 고객 역할입니다. D1 오후 인터뷰에서 네 사람을 맡고, 12/30 선정위원회가 되고, P6에서 HRD 담당자로 운영을 맡습니다.</span></div></div>
 <div class="box ask"><b>읽고 나서 스스로 물어볼 것</b> · 답은 이 글에 없습니다.<ol><li>만족도가 높았던 힐링 워크숍 뒤에 왜 금방 원래대로 돌아갔을까요?</li><li>여섯 센터의 사정이 모두 같을까요? 다르다면 무엇이 다를까요?</li><li>소진 예방 프로그램이라면 지도사 말고 누구의 과정이 필요할까요?</li></ol></div>
 <div class="box">이런 분께 잘 맞아요: 공공·비영리·상담·복지 분야에 관심 있는 분. 사람을 먼저 생각하면서도 제약 안에서 현실적인 해법을 찾고 싶은 분.</div>
 <div class="pager"><a href="#codestep">← 코드스텝 아카데미</a><a href="#brew">브루앤코 →</a></div>
@@ -249,6 +392,8 @@ section{display:none}section.on{display:block}
 <section id="s-brew" data-c="#a8642a">
 <div class="hero"><div class="in"><div class="k">고객사 · 카페 프랜차이즈</div><h1>㈜브루앤코</h1><p>카페 「브루앤」의 본사. 매장마다 맛이 다르다는 리뷰가 늘고 있습니다.</p></div></div>
 <main>
+<div class="facts"><div><small>설립</small>2016년 · 강민서 대표</div><div><small>규모</small>본사 38명 · 가맹점 120개 (직영 3)</div><div><small>매출</small>약 190억 원 (2025) · 원두·부자재 68%</div><div><small>위치</small>수도권 78 · 지방 42개 매장</div><div><small>교육 담당</small>운영본부 교육팀 2명 · 신유리 대리</div><div><small>의뢰</small>가맹점주 아카데미 · 12/18 메일</div><div><small>언제까지</small>2027년 2월 신메뉴 출시 전 첫 단계</div><div><small>대상</small>120개 매장 전 점주</div></div>
+
 <h2>바리스타가 만든 카페 브랜드</h2>
 <p>㈜브루앤코는 2016년, 바리스타 출신 강민서 대표가 마포에 첫 매장을 열며 시작한 카페 프랜차이즈 본사입니다. 브랜드 이름은 「브루앤」입니다. 본사는 가맹점을 열어 주고, 원두와 부자재를 공급하고, 매장 운영을 지원합니다.</p>
 <p>최근 2년 사이 가맹점이 74개에서 120개로 빠르게 늘었습니다. 수도권에 78개, 지방에 42개가 있고 직영점이 3개 있습니다. 2025년 본사 매출은 약 190억 원으로, 원두·부자재 공급이 68%, 가맹비와 로열티가 24%입니다.</p>
@@ -284,15 +429,18 @@ section{display:none}section.on{display:block}
 <tr><td>P4 · 개인</td><td>매장 점검 자료를 읽고 네 사람을 인터뷰해 매장 품질이 흔들리는 진짜 이유를 찾습니다. 그 이유를 풀 과정들을 묶어 프로그램 체계도를 그리고, 핵심 과정 하나를 설계해 제안서로 냅니다.</td></tr>
 <tr><td>P6 · 팀</td><td>뽑힌 제안서의 과정을 팀원이 하나씩 만듭니다. 전국 120개 매장을 대상으로 신청·진단·안내·리마인드를 돌리고 질문에 바로 답하는 운영 체계를 갖추고 파일럿으로 돌려 봅니다.</td></tr>
 <tr><td>어려운 점</td><td>대상이 전국에 흩어진 120개 매장입니다. 모두 모아 놓고 가르치는 방식은 어렵습니다.</td></tr></table>
+<h2>이 회사와 우리 팀</h2>
+<div class="roles"><div class="mine"><b>4팀</b><span>위탁사 ㈜배움결로 이 회사의 프로그램을 만듭니다. P4에서 한 사람이 하나씩 제안서를 쓰고, 12/30에 뽑힌 제안서로 P6을 진행합니다.</span></div>
+<div><b>3팀</b><span>이 회사의 고객 역할입니다. D1 오후 인터뷰에서 네 사람을 맡고, 12/30 선정위원회가 되고, P6에서 HRD 담당자로 운영을 맡습니다.</span></div></div>
 <div class="box ask"><b>읽고 나서 스스로 물어볼 것</b> · 답은 이 글에 없습니다.<ol><li>오픈 전 교육 이수율은 100%인데 왜 시간이 지나면 매장마다 달라질까요?</li><li>매장에서 커피를 내리고 손님을 맞는 사람은 늘 점주일까요?</li><li>점주 아카데미라면 점주 말고 누구의 과정이 필요할까요?</li></ol></div>
 <div class="box">이런 분께 잘 맞아요: 서비스·외식·유통, 매장 운영에 관심 있는 분. 전국 단위의 큰 교육을 설계해 보고 싶은 분.</div>
-<div class="pager"><a href="#bluetomorrow">← 푸른내일청소년재단</a><a href="#home">안내로 →</a></div>
+<div class="pager"><a href="#bluetomorrow">← 푸른내일청소년재단</a><a href="#about">배움결 회사 소개 →</a></div>
 </main></section>
 
-<footer>㈜배움결 수습 프로젝트 · AI 바이브코딩 HRD 에듀테크 부트캠프 · 교육용 가상 자료</footer>
+<footer>㈜배움결 · 서울 성동구 성수동 · 수습 프로젝트 · AI 바이브코딩 HRD 에듀테크 부트캠프 · 교육용 가상 자료</footer>
 <script>
-{const ids=['home','hangyeol','codestep','bluetomorrow','brew'];
-function show(){let h=(location.hash||'#home').slice(1);if(!ids.includes(h))h='home';
+{const ids=['about','home','hangyeol','codestep','bluetomorrow','brew'];
+function show(){let h=(location.hash||'#about').slice(1);if(!ids.includes(h))h='about';
 for(const s of document.querySelectorAll('section'))s.classList.toggle('on',s.id==='s-'+h);
 for(const a of document.querySelectorAll('.top a'))a.classList.toggle('on',a.getAttribute('href')==='#'+h);
 const s=document.getElementById('s-'+h);document.documentElement.style.setProperty('--cc',s.dataset.c);window.scrollTo(0,0);}

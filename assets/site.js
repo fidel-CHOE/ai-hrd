@@ -14,7 +14,7 @@
     { t: 'Gate Agent', h: '/gate/' },
     { t: '과제 제출', h: '/submit/' },
     { t: '모의 훈련신고 센터', h: '/filing/', kids: [['안내', '/filing/#guide'], ['신고하기', '/filing/#new'], ['우리 팀 현황', '/filing/#mine']] },
-    { t: '고객사 소개', h: '/clients/' },
+    { t: '배움결 · 고객사 소개', h: '/clients/' },
     { sep: '내 계정', who: 'in' },
     { t: '비밀번호 바꾸기', act: 'pw', who: 'real' },
     { t: '나가기 (로그아웃)', act: 'logout', who: 'in' },

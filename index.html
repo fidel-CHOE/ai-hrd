@@ -89,10 +89,18 @@ details.d .files{padding:0 6px 8px 96px}
 .codes{width:100%;border-collapse:collapse;background:var(--paper);font-size:14px;margin-top:8px}.codes td,.codes th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}.codes input{width:140px}
 footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 @media (max-width:820px){.today,.cal{grid-template-columns:1fr}.today{margin-top:-20px}details.d .files{padding-left:8px}}
+.co{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+.co a{display:block;background:var(--paper,#fff);border-radius:14px;padding:16px 18px;border-top:6px solid var(--c);text-decoration:none;color:inherit;box-shadow:0 1px 4px rgba(0,0,0,.07)}
+.co a:hover{box-shadow:0 4px 14px rgba(0,0,0,.14)}
+.co small{display:block;font-weight:700;color:var(--c);font-size:13px}
+.co b{display:block;font-size:19px;margin:2px 0 6px}
+.co dl{margin:0;font-size:14px;line-height:1.55;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+.co dt{color:var(--sub);font-weight:600}.co dd{margin:0}
+.co .more{display:block;margin-top:8px;font-size:13.5px;font-weight:700;color:var(--c)}
 </style></head><body>
 
 <nav class="top"><b>㈜배움결 프로젝트 · 과정 홈</b>
-<a href="#today">오늘</a><a href="#tools">도구</a><a href="#schedule">전체 일정</a><a href="#where">어디서 무엇을</a><a href="clients/">고객사 소개</a></nav>
+<a href="#today">오늘</a><a href="#tools">도구</a><a href="#schedule">전체 일정</a><a href="#company">회사·고객사</a><a href="#where">어디서 무엇을</a><a href="clients/">배움결 소개</a></nav>
 <div class="notice" id="notice" hidden></div>
 <div class="mock" id="mock" hidden>연습 모드입니다. 자료 링크는 예시입니다. (Admin: 메뉴 → 로그인 → 이름 강사, 처음 코드 demo-admin)</div>
 
@@ -117,8 +125,18 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
   <a class="tool" href="gate/" style="--c:#1E2761"><small>단계를 넘어갈 때</small><b>Gate Agent</b><p>산출물을 올리면 기준표로 ○△✕ 판정. ✕가 0개면 통과입니다.</p></a>
   <a class="tool" href="submit/" style="--c:#5b7bd5"><small>매일 · 마감 전</small><b>과제 제출</b><p>워크북 · 직접본 · AI 반영본 · Gate 판정 캡처를 냅니다. 오늘 낼 것이 다 찼는지 체크로 보입니다.</p></a>
   <a class="tool" href="filing/" style="--c:#2a8a8a"><small>PHASE 6 · 고객사 HRD 역할</small><b>모의 훈련신고 센터</b><p>인정·실시·변경·완료 신고를 연습합니다. 실제 기관에 제출되지 않습니다.</p></a>
-  <a class="tool" href="clients/" style="--c:#a8642a"><small>처음 · 그리고 막힐 때</small><b>고객사 소개</b><p>한결생활 · 코드스텝 아카데미 · 푸른내일청소년재단 · 브루앤코</p></a>
+  <a class="tool" href="clients/" style="--c:#a8642a"><small>처음 · 그리고 막힐 때</small><b>배움결 · 고객사 소개</b><p>우리 회사 ㈜배움결의 비전·조직도와 네 고객사 한결생활 · 코드스텝 아카데미 · 푸른내일청소년재단 · 브루앤코</p></a>
 </div>
+
+<h2 id="company">우리 회사와 고객사 <small>헷갈리면 여기서 다시 봅니다</small></h2>
+<div class="co">
+  <a href="clients/#about" style="--c:#1E2761"><small>우리 회사 · 위탁사</small><b>㈜배움결</b><dl><dt>무엇</dt><dd>HRD 컨설팅사 · 성수동 · 13명</dd><dt>나</dt><dd>과정개발팀 수습 컨설턴트</dd><dt>사람</dt><dd>한지원 대표 · 과정개발팀장(강사) · 서지우 선임(사수, 아침 슬랙) · 강태호 사업개발팀장(G④)</dd><dt>가치</dt><dd>진짜 문제부터 · 숫자로 · 앞뒤가 맞게 · 고객이 돌릴 수 있게</dd></dl><span class="more">회사 소개 · 조직도 · 비전 →</span></a>
+  <a href="clients/#hangyeol" style="--c:#2f7d5b"><small>1팀이 만듦 · 4팀이 고객 역할</small><b>㈜한결생활</b><dl><dt>업종</dt><dd>생활용품 제조 · 182명 · 서울 본사+음성 공장</dd><dt>의뢰</dt><dd>신입 정착 프로그램 (입사~1년)</dd><dt>사람</dt><dd>박성근 대표(의뢰) · 윤미래 주임(실무) · 김철호 반장 · 이하늘 사원</dd><dt>시점</dt><dd>2027년 1분기 채용 전</dd></dl><span class="more">자세히 →</span></a>
+  <a href="clients/#codestep" style="--c:#3557c4"><small>2팀이 만듦 · 1팀이 고객 역할</small><b>코드스텝 아카데미</b><dl><dt>업종</dt><dd>성인 IT 교육 · 32명 · 전임 강사 18명</dd><dt>의뢰</dt><dd>강사 AI 활용 역량 프로그램 (1년)</dd><dt>사람</dt><dd>정도윤 원장(의뢰) · 허성민 교무팀장(실무) · 한도경 선임 강사 · 오세린 강사</dd><dt>조건</dt><dd>준비 시간 감소를 숫자로 증명</dd></dl><span class="more">자세히 →</span></a>
+  <a href="clients/#bluetomorrow" style="--c:#2a8a8a"><small>3팀이 만듦 · 2팀이 고객 역할</small><b>푸른내일청소년재단</b><dl><dt>업종</dt><dd>비영리 · 50명 · 수도권 센터 6곳</dd><dt>의뢰</dt><dd>지도사 소진 예방 프로그램 (1년)</dd><dt>사람</dt><dd>김현주 사무국장(의뢰) · 정해나 주임(실무) · 송미정 센터장 · 강도현 지도사</dd><dt>제약</dt><dd>적은 예산 · 한자리에 모이기 어려움</dd></dl><span class="more">자세히 →</span></a>
+  <a href="clients/#brew" style="--c:#a8642a"><small>4팀이 만듦 · 3팀이 고객 역할</small><b>㈜브루앤코</b><dl><dt>업종</dt><dd>카페 프랜차이즈 · 본사 38명 · 가맹점 120</dd><dt>의뢰</dt><dd>가맹점주 아카데미 (1년)</dd><dt>사람</dt><dd>오정훈 운영본부장(의뢰) · 신유리 대리(실무) · 임재현 SV · 최미영 점주</dd><dt>시점</dt><dd>2027년 2월 신메뉴 출시 전</dd></dl><span class="more">자세히 →</span></a>
+</div>
+<p style="font-size:14px;color:var(--sub);margin-top:10px">고객 역할 팀은 D1 오후 인터뷰에서 그 회사의 네 사람을 맡고, 12/30 선정위원회가 되며, P6에서 HRD 담당자로 운영을 맡습니다. 모두 교육용 가상 설정입니다.</p>
 
 <h2 id="schedule">전체 일정 <small>날짜를 누르면 그날 자료가 펼쳐집니다</small></h2>
 <div class="cal"><div class="phase" id="p4"></div><div class="phase" id="p6"></div></div>
