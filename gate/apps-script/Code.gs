@@ -186,7 +186,7 @@ function setup() {
       ['OPEN_GATES', 'G1,G2,G3', '열어 둘 Gate. 예: 첫날은 G1만 · P6 1/6엔 PA,PS(PRD 판정)'],
       ['MAX_PER_PERSON_PER_DAY', 5, '한 사람이 한 Gate에 하루 몇 번까지'],
       ['PROVIDER', 'gemini', 'gemini(무료 등급) 또는 claude. 수업 중 무료 한도에 걸리면 claude로 바꾸기'],
-      ['GEMINI_MODEL', 'gemini-4-hydrogen', 'Gemini 모델'],
+      ['GEMINI_MODEL', 'gemini-4-helium', 'Gemini 모델'],
       ['CLAUDE_MODEL', 'claude-opus-5-5', 'Claude 모델'],
       ['FALLBACK_TO_CLAUDE', 'Y', 'Y면 Gemini가 붐빌 때 두 번 다시 해 보고, 그래도 막히면 Claude로 판정(ANTHROPIC_API_KEY 필요). N이면 끔'],
       ['EFFORT', 'low', 'low / medium / high. 높을수록 꼼꼼하지만 느려지고(Claude는) 비용이 늘어남'],
@@ -352,7 +352,7 @@ function systemPrompt_(gate) {
 function callGemini_(gate, text, files, c) {
   const key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!key) return { error: 'API 키가 아직 설정되지 않았습니다(강사에게 알려 주세요).' };
-  const model = String(c.GEMINI_MODEL || 'gemini-4-hydrogen');
+  const model = String(c.GEMINI_MODEL || 'gemini-4-helium');
   const parts = [];
   files.forEach(f => {
     if (f.kind === 'pdf') parts.push({ inlineData: { mimeType: 'application/pdf', data: f.data } });
