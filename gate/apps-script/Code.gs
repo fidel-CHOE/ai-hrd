@@ -188,6 +188,7 @@ function setup() {
       ['PROVIDER', 'gemini', 'gemini(무료 등급) 또는 claude. 수업 중 무료 한도에 걸리면 claude로 바꾸기'],
       ['GEMINI_MODEL', 'gemini-4-hydrogen', 'Gemini 모델'],
       ['CLAUDE_MODEL', 'claude-opus-5-5', 'Claude 모델'],
+      ['FALLBACK_TO_CLAUDE', 'Y', 'Y면 Gemini가 붐빌 때 두 번 다시 해 보고, 그래도 막히면 Claude로 판정(ANTHROPIC_API_KEY 필요). N이면 끔'],
       ['EFFORT', 'low', 'low / medium / high. 높을수록 꼼꼼하지만 느려지고(Claude는) 비용이 늘어남'],
       ['OPEN', 'Y', 'N이면 판정을 받지 않음']
     ];
@@ -313,7 +314,22 @@ function doPost(e) {
 /* ---------- 판정 호출 ---------- */
 
 function judge_(gate, text, files, c) {
-  const r = String(c.PROVIDER || 'gemini').toLowerCase() === 'claude' ? callClaude_(gate, text, files, c) : callGemini_(gate, text, files, c);
+  let r;
+  if (String(c.PROVIDER || 'gemini').toLowerCase() === 'claude') {
+    r = callClaude_(gate, text, files, c);
+  } else {
+    // Gemini가 붐빔(503)·한도(429)로 막히면 잠깐 쉬고 다시, 그래도 안 되면 Claude 키가 있을 때 Claude로 넘깁니다.
+    const waits = [3000, 8000];
+    r = callGemini_(gate, text, files, c);
+    for (let i = 0; i < waits.length && r.busy; i++) {
+      Utilities.sleep(waits[i]);
+      r = callGemini_(gate, text, files, c);
+    }
+    const fb = String(c.FALLBACK_TO_CLAUDE || 'Y').toUpperCase() !== 'N';
+    if (r.busy && fb && PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')) {
+      r = callClaude_(gate, text, files, c);
+    }
+  }
   if (r.result) {
     // ✕ 개수와 통과/보류는 판정표에서 다시 셉니다(모델 숫자에 기대지 않음).
     r.result.rows = r.result.rows || [];
@@ -370,8 +386,8 @@ function callGemini_(gate, text, files, c) {
   const usage = data.usageMetadata ? { input_tokens: data.usageMetadata.promptTokenCount, output_tokens: (data.usageMetadata.candidatesTokenCount || 0) + (data.usageMetadata.thoughtsTokenCount || 0) } : null;
   if (code !== 200) {
     const msg = (data.error && data.error.message) || '';
-    if (code === 429) return { error: '무료 사용량이 잠시 찼습니다. 1분 뒤 다시 눌러 주세요. 계속되면 강사에게 알려 주세요.', raw: msg, model: model };
-    if (code === 503) return { error: '지금 요청이 몰렸습니다. 1분 뒤 다시 눌러 주세요.', raw: msg, model: model };
+    if (code === 429) return { busy: true, error: '무료 사용량이 잠시 찼습니다. 1분 뒤 다시 눌러 주세요. 계속되면 강사에게 알려 주세요.', raw: msg, model: model };
+    if (code === 503 || code === 500) return { busy: true, error: '지금 요청이 몰렸습니다. 1분 뒤 다시 눌러 주세요.', raw: msg, model: model };
     return { error: `판정 서버 오류(HTTP ${code}). 강사에게 알려 주세요.`, raw: msg, model: model };
   }
   const cand = (data.candidates || [])[0];
@@ -445,7 +461,7 @@ function admin_(b, c) {
     chars: r[8], files: String(r[9]), model: String(r[10]), inTok: r[11], outTok: r[12], error: String(r[13])
   }));
   const pub = {};
-  ['OPEN', 'OPEN_GATES', 'PROVIDER', 'GEMINI_MODEL', 'CLAUDE_MODEL', 'EFFORT', 'MAX_PER_PERSON_PER_DAY'].forEach(k => pub[k] = c[k]);
+  ['OPEN', 'OPEN_GATES', 'PROVIDER', 'GEMINI_MODEL', 'CLAUDE_MODEL', 'EFFORT', 'FALLBACK_TO_CLAUDE', 'MAX_PER_PERSON_PER_DAY'].forEach(k => pub[k] = c[k]);
   return { ok: true, log: rows, config: pub, sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
 }
 
