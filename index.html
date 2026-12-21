@@ -115,7 +115,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 <div id="adminArea" hidden></div>
 <section id="today" class="today">
   <div class="panel"><h3 id="flowTitle">오늘의 흐름</h3><ul class="flow" id="flow"></ul></div>
-  <div class="panel"><h3>오늘의 자료 <small class="empty" style="font-weight:400">받아서 내 드라이브(또는 PC)에 저장한 뒤 작업하고, <a href="submit/">과제 제출</a>로 냅니다</small></h3><ul class="files" id="todayFiles"></ul>
+  <div class="panel"><div id="hubState" class="empty" role="status" hidden></div><h3>오늘의 자료 <small class="empty" style="font-weight:400">받아서 내 드라이브(또는 PC)에 저장한 뒤 작업하고, <a href="submit/">과제 제출</a>로 냅니다</small></h3><ul class="files" id="todayFiles"></ul>
     <h3 style="margin-top:16px">늘 쓰는 자료</h3><ul class="files" id="commonFiles"></ul></div>
 </section>
 
@@ -475,9 +475,21 @@ window.addEventListener('bg-login', () => { ADMIN = null; load().then(drawAdminB
 /* 자료 링크는 로그인한 사람에게만 보입니다. 로그인 전에는 제목과 🔒 로그인 버튼만. */
 document.addEventListener('click', e => { if (e.target.closest('[data-login]')) { e.preventDefault(); BG.loginDialog({why:'자료는 로그인한 사람만 받을 수 있어요. 이름이 ID입니다.'}); } });
 
+/* 지난번에 받은 내용을 먼저 그리고, 서버 답이 오면 새 내용으로 바꿉니다(서버 답은 몇 초 걸립니다). */
+const HC = 'bg-hub-cache';
+function lastHub(who){ try { const c = JSON.parse(localStorage.getItem(HC) || 'null'); return c && c.who === who ? c.D : null; } catch(e) { return null; } }
+function hubState(t){ $('hubState').textContent = t; $('hubState').hidden = !t; }
+
 async function load(){
   const L0 = BG.getLogin(), td = BG.testDate();
+  const who = L0 ? L0.name + '|' + (L0.team || '') + '|' + td : '';
   let D = DEMO;
+  if (API) {
+    const old = lastHub(who);
+    D = {...(old || {...DEMO, materials: []}), today: td || kst()};
+    render(D);
+    hubState(old ? '새 자료를 확인하는 중…' : '자료를 불러오는 중…');
+  }
   if (!API) {
     $('mock').hidden = false;
     D = {...DEMO, materials: demoMats().map(x => x.locked ? {...x, url: undefined} : (L0 ? x : {...x, url: undefined, needLogin: true}))};
@@ -490,7 +502,9 @@ async function load(){
       if (L0 && r.loggedIn === false) BG.expired();
       D = {...DEMO, ...r, days: r.days && r.days.length ? r.days : DEMO.days};
       if (!L0 || r.loggedIn === false) D.materials = (D.materials || []).map(x => x.url && !x.locked ? {...x, url: undefined, needLogin: true} : x);
-    } catch(e) {}
+      if (!(L0 && r.loggedIn === false)) try { localStorage.setItem(HC, JSON.stringify({who, D})); } catch(e) {}
+      hubState('');
+    } catch(e) { hubState('자료 목록을 새로 받지 못했어요. 잠시 뒤 새로 고침해 주세요.'); }
   }
   render(D);
 }

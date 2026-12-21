@@ -218,9 +218,14 @@ function sheet_(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   return ss.getSheetByName(name) || ss.insertSheet(name);
 }
+/** 조회 요청 한 번 안에서는 같은 탭을 한 번만 읽습니다. 저장 요청은 늘 새로 읽습니다(null = 안 씀). */
+let READ_MEMO = null;
 function rows_(name) {
+  if (READ_MEMO && READ_MEMO[name]) return READ_MEMO[name].slice();
   const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
-  return s && s.getLastRow() > 1 ? s.getDataRange().getValues().slice(1) : [];
+  const v = s ? s.getDataRange().getValues().slice(1) : [];
+  if (READ_MEMO) READ_MEMO[name] = v;
+  return v.slice();
 }
 function ymd_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
@@ -250,12 +255,24 @@ function doGet(e) {
   } catch (err) { return json_({ ok: false, error: String(err) }); }
 }
 
+/** 시트에 쓰지 않는 요청. 줄을 서지 않고 동시에 처리합니다. 시트에 쓰는 기능은 여기에 넣지 마세요. */
+const READ_ACTIONS = ['me', 'team', 'staff', 'admin', 'hub', 'hubAdmin', 'driveList', 'driveInfo', 'subs',
+  'growth', 'growthAll', 'peer', 'peerAll', 'mail', 'mailAll'];
+/** 쓰지만 전체 줄을 서지 않는 요청: login은 자기 행의 칸만 고치고, submit은 폴더를 만들 때만 스스로 잠급니다. */
+const NO_LOCK_ACTIONS = READ_ACTIONS.concat(['login', 'submit']);
+const BUSY = '지금 저장이 몰려 있어요. 잠시 뒤에 다시 눌러 주세요.';
+
 /** 화면은 Content-Type: text/plain 으로 JSON을 보냅니다(브라우저 사전 요청을 피하려고). */
 function doPost(e) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  let lock = null;
   try {
     const b = JSON.parse(e.postData.contents || '{}');
+    READ_MEMO = READ_ACTIONS.indexOf(b.action) >= 0 ? {} : null;
+    if (NO_LOCK_ACTIONS.indexOf(b.action) < 0) {
+      const l = LockService.getScriptLock();
+      if (!l.tryLock(20000)) return json_({ ok: false, error: BUSY });
+      lock = l;
+    }
     const fn = {
       login: login_, me: me_, changePw: changePw_,
       team: teamData_, save: saveEntry_, teamSave: saveTeamDay_, decision: saveDecision_,
@@ -273,8 +290,15 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: String(err) });
   } finally {
-    lock.releaseLock();
+    if (lock) lock.releaseLock();
   }
+}
+
+/** 꼭 필요한 부분만 잠급니다. */
+function withLock_(fn) {
+  const l = LockService.getScriptLock();
+  if (!l.tryLock(20000)) throw new Error(BUSY);
+  try { return fn(); } finally { l.releaseLock(); }
 }
 
 /* ---------- 설정·확인 ---------- */
@@ -883,7 +907,8 @@ function submit_(b) {
     const orig = safeName_(b.file.name) || 'file';
     const name = [date.slice(5).replace('-', ''), safeName_(kind.replace(/\(.*\)/, '')), me, orig].join('_');
     const blob = Utilities.newBlob(Utilities.base64Decode(raw), String(b.file.type || 'application/octet-stream'), name);
-    const f = personFolder_(team, me).createFile(blob);
+    /* 폴더 만들기만 줄을 서고(같은 이름 폴더가 둘 생기지 않게), 파일 올리기는 동시에 합니다 */
+    const f = withLock_(() => personFolder_(team, me)).createFile(blob);
     try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
     fileName = name; url = f.getUrl(); kb = Math.round(bytes / 1024); fid = f.getId();
   } else {
@@ -891,7 +916,7 @@ function submit_(b) {
     if (!/^https:\/\//.test(url)) return { ok: false, error: '파일을 고르거나 https:// 로 시작하는 링크를 넣어 주세요.' };
     fileName = '(링크)';
   }
-  const id = newId_('S');
+  const id = newId_('S') + Utilities.getUuid().slice(0, 4);   // 동시에 여러 명이 내도 번호가 겹치지 않게
   sheet_(SH.SUBMIT).appendRow([id, date, team, me, kind, fileName, url, kb, new Date(), '제출', note, fid]);
   return { ok: true, sub: { id: id, date: date, team: team, name: me, kind: kind, file: fileName, url: url, kb: kb, at: new Date().toISOString(), note: note } };
 }
