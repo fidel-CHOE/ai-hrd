@@ -23,6 +23,8 @@
  *   상호평가_팀원 : 팀원 점수·피드백 1건 = 1행 (준 사람 × 받은 사람 × 주차). '강점(공개본)'·'공개'는 운영진이 검토해 정합니다
  *   메일   : 배움결 메일함 메일 1통 = 1행 (/mail/). 날짜·시각이 되면 받는 사람(전체·팀·이름)에게 보입니다. 비어 있으면 setup이 P4 기본 메일을 넣습니다
  *   메일읽음 : 학습자가 메일을 처음 연 시각 (메일 × 사람)
+ *   역할   : 고객사 인물 16명과 그 역할 카드를 가진 학습자(H열). 메일 보내기·역할 답장이 이 표로 오갑니다
+ *   주고받은메일 : 학습자가 고객사 인물에게 보낸 메일과 그 인물(역할 학습자 또는 강사)의 답장 1통 = 1행
  *            ← 회차 = 설정 PEER_DATES(쉼표로 날짜, 비우면 아래 PEER_DEFAULT), 여는 시각 = 설정 PEER_OPEN_TIME(기본 17:50)
  *
  * 슬랙(선택): 설정 SLACK_WEBHOOK = 전체·운영 채널 웹훅, 팀 탭 E열 = 팀 채널 웹훅.
@@ -33,7 +35,7 @@ const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
   DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단',
-  PEER: '상호평가', PEERG: '상호평가_팀원', MAIL: '메일', MAILREAD: '메일읽음' };
+  PEER: '상호평가', PEERG: '상호평가_팀원', MAIL: '메일', MAILREAD: '메일읽음', ROLES: '역할', MAILX: '주고받은메일' };
 const H = {
   TEAMS: ['팀', '팀코드(자동)', '고객사', '(안 씀)', '슬랙 웹훅(선택)'],
   ROSTER: ['이름', '팀', '비밀번호(자동)', '마지막 접속'],
@@ -48,7 +50,9 @@ const H = {
   PEER: ['키', '회차', '팀', '이름', '팀 진행(1~5)', '가장 잘한 부분', '아쉬운 부분', '운영진·강사에게 제안', '말하기 어려운 일(운영진만)', '면담 원함', '저장시각', '처음 저장', '늦게 냄'],
   PEERG: ['키', '회차', '팀', '준 사람', '받은 사람', '점수', '강점(원문)', '바라는 점(운영진만)', '강점(공개본)', '공개', '검토한 사람', '검토시각'],
   MAIL: ['번호', '날짜', '시각(HH:mm)', '받는 사람(전체·팀·이름, 쉼표)', '보낸 사람', '보낸 주소', '참조', '제목', '본문', '첨부(줄마다 제목 | 링크)', '강사 메모(학습자 안 봄)', '마지막 수정'],
-  MAILREAD: ['키', '번호', '이름', '팀', '처음 연 시각']
+  MAILREAD: ['키', '번호', '이름', '팀', '처음 연 시각'],
+  ROLES: ['역할번호', '인물', '직함', '고객사', '위탁 팀(이 고객사 일을 맡은 팀)', '역할 맡은 팀', '주소(가상)', '역할 카드 가진 학습자(이름, 명단과 같게)'],
+  MAILX: ['번호', '스레드', '보낸시각', '종류(보냄/답장)', '쓴 사람(학습자 이름)', '보낸 역할', '받는 학습자', '받는 역할', '제목', '본문', '판정', '이유', '바꾸고 싶은 문장', '첨부', '팀(위탁 팀)']
 };
 /** 주차별 상호평가: 그 주 마지막 수업일. 12/28~31 주(수업 이틀)는 1/8에 합칩니다. 설정 PEER_DATES로 바꿀 수 있습니다 */
 const PEER_DEFAULT = ['2026-12-24', '2027-01-08', '2027-01-15', '2027-01-22'];
@@ -63,6 +67,25 @@ const GROWTH_N = 12;
 const SUBMIT_KINDS = ['워크북', '직접본(손으로 먼저)', 'AI 반영본', 'Gate 판정 캡처', '제안서', '기타'];
 const TEAM_ALL = '팀 전체';
 /** 배움결 메일함 기본 메일(P4): [번호, 날짜, 시각, 받는 사람, 보낸 사람, 보낸 주소, 참조, 제목, 본문, 첨부, 강사 메모]. '메일' 탭이 비었을 때만 setup이 넣습니다 */
+/** 고객사 인물(역할 카드) 16명: [역할번호, 인물, 직함, 고객사, 위탁 팀, 역할 맡은 팀, 주소]. 카드 가진 학습자 이름은 시트 H열에만 씁니다(공개 저장소에 넣지 않음) */
+const DEFAULT_ROLES = [
+  ["R01-1", "박성근", "대표이사", "한결생활", "1팀", "4팀", "sgpark@hangyeol.co.kr"],
+  ["R01-2", "윤미래", "총무팀 주임", "한결생활", "1팀", "4팀", "mryoon@hangyeol.co.kr"],
+  ["R01-3", "김철호", "생산2팀 야간조 반장", "한결생활", "1팀", "4팀", "chkim@hangyeol.co.kr"],
+  ["R01-4", "이하늘", "생산2팀 야간조 사원", "한결생활", "1팀", "4팀", "hnlee@hangyeol.co.kr"],
+  ["R02-1", "정도윤", "원장", "코드스텝 아카데미", "2팀", "1팀", "dy.jung@codestep.kr"],
+  ["R02-2", "허성민", "교무팀장", "코드스텝 아카데미", "2팀", "1팀", "sm.heo@codestep.kr"],
+  ["R02-3", "한도경", "강남 캠퍼스 선임 강사", "코드스텝 아카데미", "2팀", "1팀", "dk.han@codestep.kr"],
+  ["R02-4", "오세린", "강남 캠퍼스 전임 강사", "코드스텝 아카데미", "2팀", "1팀", "sr.oh@codestep.kr"],
+  ["R03-1", "김현주", "사무국장", "푸른내일청소년재단", "3팀", "2팀", "hjkim@bluetomorrow.or.kr"],
+  ["R03-2", "정해나", "사무국 주임", "푸른내일청소년재단", "3팀", "2팀", "hnjung@bluetomorrow.or.kr"],
+  ["R03-3", "송미정", "B센터장", "푸른내일청소년재단", "3팀", "2팀", "mjsong@bluetomorrow.or.kr"],
+  ["R03-4", "강도현", "D센터 청소년지도사", "푸른내일청소년재단", "3팀", "2팀", "dhkang@bluetomorrow.or.kr"],
+  ["R04-1", "오정훈", "운영본부장", "브루앤코", "4팀", "3팀", "jh.oh@brewandco.kr"],
+  ["R04-2", "신유리", "운영본부 교육팀 대리", "브루앤코", "4팀", "3팀", "yr.shin@brewandco.kr"],
+  ["R04-3", "임재현", "슈퍼바이저(SV)", "브루앤코", "4팀", "3팀", "jh.lim@brewandco.kr"],
+  ["R04-4", "최미영", "수원 영통점 점주", "브루앤코", "4팀", "3팀", "my.choi@brewandco.kr"]
+];
 const DEFAULT_MAILS = [
   ["M1221-1", "2026-12-21", "09:40", "1팀", "과정개발팀장", "devlead@baeumgyeol.co.kr", "", "FW: 신입 정착 프로그램 관련 문의드립니다", "1팀 여러분,\n\n우리 팀 첫 프로젝트입니다. 한결생활에서 한지원 대표님께 온 의뢰 메일을 그대로 전달합니다.\n방금 나눠 드린 고객사 브리프 3장과 같은 메일이에요. 먼저 이 메일만 읽어 주세요. 읽으면서 \"이 사람 지금 무슨 기분이지?\"도 같이 생각해 보시고요.\n\n과정개발팀장 드림\n\n> ---------- 전달된 메시지 ----------\n> 보낸사람: 박성근 sgpark@hangyeol.co.kr\n> 받는사람: 한지원 대표 jwhan@baeumgyeol.co.kr\n> 참조: 윤미래 주임 mryoon@hangyeol.co.kr\n> 날짜: 2026-12-16 (수) 오후 8:47\n> 제목: 신입 정착 프로그램 관련 문의드립니다\n>\n> 한 대표님, 지난번 협회 모임에서 인사드린 한결생활 박성근입니다.\n>\n> 저희가 신입을 뽑으면 3개월을 못 넘기고 나가는 경우가 너무 많습니다. 뽑아놓고 가르쳐놓으면 나가니까 현장 반장들도 이제 신입 받는 걸 싫어합니다. 입문교육을 이틀 하긴 하는데 한 번 하고 끝나니 소용이 없는 것 같습니다.\n>\n> 들어와서 1년은 버티고 자리 잡을 수 있게, 회사에 대한 마음가짐이랑 조직 생활을 꾸준히 잡아 주는 신입 정착 프로그램을 만들고 싶습니다. 입사 첫날부터 1년까지 단계별로 돌아가면 좋겠습니다.\n>\n> 예산은 효과만 있으면 쓸 생각입니다. 내년 1분기 채용 전에는 첫 단계가 돌아가면 좋겠습니다.\n>\n> 자세한 건 윤미래 주임이 자료 드릴 겁니다. 뭐 좀 해주세요.\n>\n> 박성근 드림", "", "D1 09:39 고객사 배정 직후. 브리프 3장(의뢰 메일)과 같은 내용"],
   ["M1221-2", "2026-12-21", "09:40", "2팀", "과정개발팀장", "devlead@baeumgyeol.co.kr", "", "FW: 강사 AI 활용 역량 프로그램 제안 요청", "2팀 여러분,\n\n우리 팀 첫 프로젝트입니다. 코드스텝 아카데미에서 한지원 대표님께 온 의뢰 메일을 그대로 전달합니다.\n방금 나눠 드린 고객사 브리프 3장과 같은 메일이에요. 먼저 이 메일만 읽어 주세요. 읽으면서 \"이 사람 지금 무슨 기분이지?\"도 같이 생각해 보시고요.\n\n과정개발팀장 드림\n\n> ---------- 전달된 메시지 ----------\n> 보낸사람: 정도윤 dy.jung@codestep.kr\n> 받는사람: 한지원 대표 jwhan@baeumgyeol.co.kr\n> 참조: 허성민 교무팀장 sm.heo@codestep.kr\n> 날짜: 2026-12-18 (금) 오후 3:14\n> 제목: 강사 AI 활용 역량 프로그램 제안 요청\n>\n> 한지원 대표님, 코드스텝 아카데미 정도윤입니다.\n>\n> 강사들이 수업 준비에 시간을 너무 씁니다. 전임 강사 기준 주당 평균 15시간 가까이 준비에 쓰고, 과정이 늘면서 더 심해졌습니다. 야근이 늘고 수업 품질에도 영향이 있습니다.\n>\n> AI 툴(교안 생성, 실습 문제 생성, 코드 리뷰 자동화 등)을 쓰면 이 시간을 크게 줄일 수 있다고 봅니다. 특강 한 번으로는 안 바뀐다는 걸 알기 때문에, 강사 18명이 AI로 일하는 방식 자체를 바꾸는 강사 AI 활용 역량 프로그램을 1년 단위로 만들고 싶습니다. 올해 들어온 강사들과 앞으로 들어올 강사들도 같이 가야 합니다.\n>\n> 조건은 하나입니다. 프로그램 후 준비 시간이 실제로 얼마나 줄었는지 측정할 수 있어야 합니다. 측정이 안 되는 교육은 하지 않습니다.\n>\n> 1월 중 강사들 수업이 없는 시간대로 시작했으면 합니다. 제안 부탁드립니다.\n>\n> 정도윤", "", "D1 09:39 고객사 배정 직후. 브리프 3장(의뢰 메일)과 같은 내용"],
@@ -191,6 +214,7 @@ function setup() {
     }
   }
   mailHead_();
+  rolesHead_();
   submitRoot_();
 }
 
@@ -283,7 +307,8 @@ function doPost(e) {
       subs: subsData_, submit: submit_, subDelete: subDelete_, subsAll: subsAll_,
       growth: growth_, growthSave: growthSave_, growthAll: growthAll_,
       peer: peer_, peerSave: peerSave_, peerAll: peerAll_, peerReview: peerReview_,
-      mail: mail_, mailRead: mailRead_, mailAll: mailAll_, mailSave: mailSave_, mailDelete: mailDelete_
+      mail: mail_, mailRead: mailRead_, mailAll: mailAll_, mailSave: mailSave_, mailDelete: mailDelete_,
+      mailSend: mailSend_, mailReply: mailReply_
     }[b.action];
     if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
     return json_(fn(b));
@@ -1179,13 +1204,19 @@ function mail_(b) {
   const list = mails_().filter(m => m.at <= now && mailFor_(m, me, team)).sort((x, y) => y.at - x.at)
     .map(m => ({ id: m.id, date: m.date, time: m.time, to: m.to, from: m.from, fromAddr: m.fromAddr, cc: m.cc, subject: m.subject, body: m.body, files: m.files, read: read[m.id] || '' }));
   const next = mails_().filter(m => m.at > now && mailFor_(m, me, team)).sort((x, y) => x.at - y.at)[0];
-  return { ok: true, me: me, team: team, client: L.team.client, mails: list, next: next ? next.date + ' ' + next.time : '' };
+  return Object.assign({ ok: true, me: me, team: team, client: L.team.client, mails: list, next: next ? next.date + ' ' + next.time : '' }, mailxForLearner_(me, team, read));
 }
 function mailRead_(b) {
   const L = learner_(b);
   if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
-  const id = String(b.id || ''), m = mails_().find(x => x.id === id);
-  if (!m || !mailFor_(m, L.me.name, L.team.team) || m.at > mailNow_(L.me, b)) return { ok: false, error: '없는 메일입니다.' };
+  const id = String(b.id || '');
+  if (/^X/.test(id)) {
+    const x = mailxForLearner_(L.me.name, L.team.team, null);
+    if (!x.inboxX.concat(x.roleBox).some(m => m.id === id)) return { ok: false, error: '없는 메일입니다.' };
+  } else {
+    const m = mails_().find(x => x.id === id);
+    if (!m || !mailFor_(m, L.me.name, L.team.team) || m.at > mailNow_(L.me, b)) return { ok: false, error: '없는 메일입니다.' };
+  }
   const key = id + '|' + L.me.name;
   if (rowByKey_(SH.MAILREAD, 1, key)) return { ok: true, id: id };
   mailHead_();
@@ -1199,7 +1230,8 @@ function mailAll_(b) {
   teams_().forEach(t => { roster[t.team] = members_(t.team); });
   const days = days_().map(d => ({ date: d.date, title: d.title }));
   return { ok: true, who: s.name, admin: s.admin, roster: roster, days: days, now: Date.now(),
-    mails: mails_().sort((x, y) => x.at - y.at), reads: mailReads_().map(x => ({ id: x.id, name: x.name, at: x.at })) };
+    mails: mails_().sort((x, y) => x.at - y.at), reads: mailReads_().map(x => ({ id: x.id, name: x.name, at: x.at })),
+    roles: roles_(), mailx: (function () { const map = {}; roles_().forEach(r => { map[r.code] = r; }); return mailxRows_().map(x => Object.assign(mailxView_(x, map, null), { writer: x.fromName })); })() };
 }
 function mailSave_(b) {
   const s = staffOf_(b);
@@ -1224,4 +1256,94 @@ function mailDelete_(b) {
   if (!r) return { ok: false, error: '없는 메일입니다.' };
   sheet_(SH.MAIL).deleteRow(r);
   return { ok: true };
+}
+
+/* ---------- 메일 보내기 · 고객사 역할 답장 (D3 안내문 고객 검토 등) ---------- */
+/* 학습자는 자기 팀 고객사 인물(역할) 4명에게 메일을 보냅니다. 그 역할 카드를 가진 학습자('역할' 탭 H열)의 '역할 메일함'에 도착하고,
+ * 그 학습자가 그 인물로 답장(판정 · 이유 · 바꾸고 싶은 문장)을 씁니다. 맡은 학습자가 비었거나 결석이면 강사 화면에서 대신 답합니다.
+ * 받을 인물 추천 = 자리 하나 밀기: 내가 가진 역할 카드 번호가 k면 내 고객사의 k+1번 인물(4번 다음은 1번). */
+
+function rolesHead_() {
+  [[SH.ROLES, H.ROLES], [SH.MAILX, H.MAILX]].forEach(([n, h]) => {
+    const s = sheet_(n);
+    if (s.getLastRow() === 0) { s.getRange('A:C').setNumberFormat('@'); s.appendRow(h); s.getRange(1, 1, 1, h.length).setFontWeight('bold'); s.setFrozenRows(1); }
+    else s.getRange(1, 1, 1, h.length).setValues([h]);
+  });
+  const s = sheet_(SH.ROLES);
+  if (s.getLastRow() === 1) s.getRange(2, 1, DEFAULT_ROLES.length, 7).setValues(DEFAULT_ROLES);
+}
+function roles_() {
+  return rows_(SH.ROLES).filter(r => r[0] && r[1]).map(r => ({ code: String(r[0]).trim(), person: String(r[1]).trim(), title: String(r[2] || '').trim(),
+    client: String(r[3] || '').trim(), team: String(r[4] || '').trim(), holdTeam: String(r[5] || '').trim(), addr: String(r[6] || '').trim(), holder: String(r[7] || '').trim() }));
+}
+const sameName_ = (a, b) => String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '') && !!String(a || '').trim();
+const roleNo_ = code => Number(String(code).split('-')[1]) || 0;
+/** 내 팀 고객사 인물들과 추천 받는 사람(자리 하나 밀기) */
+function clientRoles_(all, me, team) {
+  const mine = all.filter(r => r.team === team).sort((x, y) => roleNo_(x.code) - roleNo_(y.code));
+  const held = all.find(r => sameName_(r.holder, me));
+  const k = held ? roleNo_(held.code) : 1, n = mine.length || 4;
+  const want = (k % n) + 1, sug = mine.find(r => roleNo_(r.code) === want) || mine[0];
+  return { list: mine.map(r => ({ code: r.code, person: r.person, title: r.title, client: r.client, addr: r.addr })), suggest: sug ? sug.code : '' };
+}
+function mailxRows_() {
+  return rows_(SH.MAILX).filter(r => r[0]).map(r => ({ id: String(r[0]), thread: String(r[1] || r[0]), at: iso_(r[2]), kind: String(r[3]),
+    fromName: String(r[4] || ''), fromRole: String(r[5] || ''), toName: String(r[6] || ''), toRole: String(r[7] || ''), subject: String(r[8] || ''),
+    body: String(r[9] || ''), verdict: String(r[10] || ''), reason: String(r[11] || ''), change: String(r[12] || ''), files: mailFiles_(r[13]), team: String(r[14] || '') }));
+}
+/** 화면에 보낼 모양: 역할이 보낸 것이면 인물 이름·주소, 학습자가 보낸 것이면 학습자 이름 */
+function mailxView_(x, roleMap, read) {
+  const fr = roleMap[x.fromRole], tr = roleMap[x.toRole];
+  const ts = Utilities.formatDate(new Date(x.at), TZ, 'yyyy-MM-dd HH:mm');
+  return { id: x.id, thread: x.thread, kind: x.kind, x: true, date: ts.slice(0, 10), time: ts.slice(11), at: x.at,
+    from: fr ? fr.person + ' ' + fr.title : x.fromName, fromAddr: fr ? fr.addr : '㈜배움결 과정개발팀', fromRole: x.fromRole, fromClient: fr ? fr.client : '',
+    to: tr ? tr.person + ' ' + tr.title + ' <' + tr.addr + '>' : x.toName, toName: x.toName, toRole: x.toRole, toClient: tr ? tr.client : '',
+    subject: x.subject, body: x.body, verdict: x.verdict, reason: x.reason, change: x.change, files: x.files, team: x.team, read: read ? (read[x.id] || '') : '' };
+}
+const VERDICTS = ['보낼 수 있다', '고쳐서 보내자', '못 보낸다'];
+
+function mailxForLearner_(me, team, read) {
+  const all = roles_(), map = {}; all.forEach(r => { map[r.code] = r; });
+  const rows = mailxRows_();
+  const myRoles = all.filter(r => sameName_(r.holder, me)).map(r => r.code);
+  const v = x => mailxView_(x, map, read);
+  const replied = {}; rows.filter(x => x.kind === '답장').forEach(x => { replied[x.thread] = (replied[x.thread] || []).concat([v(x)]); });
+  return {
+    inboxX: rows.filter(x => x.kind === '답장' && sameName_(x.toName, me)).map(v),
+    sent: rows.filter(x => sameName_(x.fromName, me)).map(v),
+    roleBox: rows.filter(x => x.kind === '보냄' && myRoles.indexOf(x.toRole) >= 0).map(x => Object.assign(v(x), { replies: replied[x.thread] || [] })),
+    myRoles: myRoles.map(c => ({ code: c, person: map[c].person, title: map[c].title, client: map[c].client, addr: map[c].addr })),
+    clientRoles: clientRoles_(all, me, team)
+  };
+}
+function mailSend_(b) {
+  const L = learner_(b);
+  if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
+  const m = b.mail || {}, me = L.me.name, team = L.team.team;
+  const cr = clientRoles_(roles_(), me, team);
+  if (!cr.list.some(r => r.code === m.toRole)) return { ok: false, error: '받는 사람을 우리 고객사 인물 중에서 골라 주세요.' };
+  if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
+  if (String(m.body || '').trim().length < 10) return { ok: false, error: '본문(안내문)을 붙여 넣어 주세요.' };
+  rolesHead_();
+  const id = newId_('X'), thread = String(m.thread || '') || id;
+  sheet_(SH.MAILX).appendRow([id, thread, new Date(), '보냄', me, '', '', m.toRole, String(m.subject).trim().slice(0, 200), String(m.body).slice(0, 20000),
+    '', '', '', String(m.files || '').slice(0, 2000), team]);
+  return { ok: true, id: id };
+}
+function mailReply_(b) {
+  const a = who_(b.token);
+  if (!a) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+  const s = a.kind !== 'learner' ? staffOf_(b) : null;
+  const rows = mailxRows_(), orig = rows.find(x => x.id === String(b.id || '') && x.kind === '보냄');
+  if (!orig) return { ok: false, error: '없는 메일입니다.' };
+  const role = roles_().find(r => r.code === orig.toRole);
+  if (!s && !(role && sameName_(role.holder, a.name))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 답장할 수 있습니다.' };
+  const r = b.reply || {};
+  if (VERDICTS.indexOf(r.verdict) < 0) return { ok: false, error: '판정(보낼 수 있다 / 고쳐서 보내자 / 못 보낸다)을 골라 주세요.' };
+  if (!String(r.reason || '').trim()) return { ok: false, error: '이유를 써 주세요.' };
+  rolesHead_();
+  const id = newId_('X'), subj = /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject;
+  sheet_(SH.MAILX).appendRow([id, orig.thread, new Date(), '답장', s ? '(강사) ' + s.name : a.name, orig.toRole, orig.fromName, '', subj.slice(0, 200),
+    String(r.body || '').slice(0, 10000), r.verdict, String(r.reason).slice(0, 2000), String(r.change || '').slice(0, 2000), '', orig.team]);
+  return { ok: true, id: id };
 }

@@ -1,6 +1,7 @@
 /* 배움결 메일함 — 학습자: 나에게 온 메일(전체 · 우리 팀 · 나)을 실제 메일처럼 받은편지함에서 엽니다. 처음 연 시각이 남습니다.
- * 강사: 메일 쓰기 · 고치기 · 지우기(날짜·시각 예약) / 운영진·강사: 메일 목록 · 열람 현황
- * 서버 = 팀 랩업 Apps Script(mail · mailRead · mailAll · mailSave · mailDelete).
+ * 학습자는 우리 팀 고객사 인물에게 메일을 보내고(새 메일), 그 인물의 역할 카드를 가진 학습자가 '역할 메일함'에서 그 인물로 답장합니다.
+ * 강사: 메일 쓰기 · 고치기 · 지우기(날짜·시각 예약) / 운영진·강사: 메일 목록 · 주고받은 메일(대신 답장) · 열람 현황
+ * 서버 = 팀 랩업 Apps Script(mail · mailRead · mailAll · mailSave · mailDelete · mailSend · mailReply).
  * 주소 뒤에 ?demo=1 을 붙이거나 서버가 아직 메일함을 모르면, 이 브라우저 안 미리보기(연습 모드)로 엽니다. */
 const API = new URLSearchParams(location.search).has('demo') ? '' :
   'https://script.google.com/macros/s/AKfycbyrxVyzISqUUpjY7_qi-2BydIHM7CITsTpDh6emj7_KZqivRij13xhCACehnlScAtS0DA/exec';
@@ -91,26 +92,71 @@ function readerHtml(m, opt) {
 
 /* ---------- 연습 모드(미리보기): 이 브라우저 localStorage ---------- */
 const DK = 'baeumgyeol-mail-demo';
+const VERDICTS = ['보낼 수 있다', '고쳐서 보내자', '못 보낸다'];
+const sameName = (a, b) => !!String(a || '').trim() && String(a).replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
+const roleNo = c => Number(String(c).split('-')[1]) || 0;
+function demoRoles() {
+  return DEMO_ROLES.map(r => ({ code: r[0], person: r[1], title: r[2], client: r[3], team: r[4], holdTeam: r[5], addr: r[6], holder: BG.demoMembers(r[5])[roleNo(r[0]) - 1] || '' }));
+}
+/** 서버 mailxForLearner_ · clientRoles_와 같은 계산 */
+function demoX(db, me, team, read) {
+  const all = demoRoles(), map = {}; all.forEach(r => { map[r.code] = r; });
+  const view = x => { const fr = map[x.fromRole], tr = map[x.toRole], d = new Date(new Date(x.at).getTime() + 9 * 3600e3).toISOString();
+    return Object.assign({}, x, { x: true, date: d.slice(0, 10), time: d.slice(11, 16), from: fr ? fr.person + ' ' + fr.title : x.fromName, fromAddr: fr ? fr.addr : '㈜배움결 과정개발팀',
+      fromClient: fr ? fr.client : '', to: tr ? `${tr.person} ${tr.title} <${tr.addr}>` : x.toName, toClient: tr ? tr.client : '', read: read ? (read[x.id] || '') : '', fromName: undefined }); };
+  const myRoles = all.filter(r => sameName(r.holder, me)).map(r => r.code);
+  const replied = {}; db.x.filter(x => x.kind === '답장').forEach(x => { (replied[x.thread] = replied[x.thread] || []).push(view(x)); });
+  const mine = all.filter(r => r.team === team).sort((a, b) => roleNo(a.code) - roleNo(b.code)), held = all.find(r => sameName(r.holder, me));
+  const want = ((held ? roleNo(held.code) : 1) % (mine.length || 4)) + 1, sug = mine.find(r => roleNo(r.code) === want) || mine[0];
+  return { inboxX: db.x.filter(x => x.kind === '답장' && sameName(x.toName, me)).map(view), sent: db.x.filter(x => sameName(x.fromName, me)).map(view),
+    roleBox: db.x.filter(x => x.kind === '보냄' && myRoles.indexOf(x.toRole) >= 0).map(x => Object.assign(view(x), { replies: replied[x.thread] || [] })),
+    myRoles: myRoles.map(c => ({ code: c, person: map[c].person, title: map[c].title, client: map[c].client, addr: map[c].addr })),
+    clientRoles: { list: mine.map(r => ({ code: r.code, person: r.person, title: r.title, client: r.client, addr: r.addr })), suggest: sug ? sug.code : '' }, map, view };
+}
 function demo(b) {
   const db = JSON.parse(localStorage.getItem(DK) || 'null') || { mails: DEMO_MAILS, reads: [] }, put = () => localStorage.setItem(DK, JSON.stringify(db));
+  if (!db.x) db.x = [];
   const L = BG.getLogin(); if (!L) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
   const td = BG.testDate(), now = td ? at(td, '23:59') : Date.now();
   const forMe = m => String(m.to).split(/[,，;\n]/).map(x => x.trim()).some(x => x === '전체' || x === L.team || x.replace(/\s+/g, '') === L.name.replace(/\s+/g, ''));
+  const nid = () => 'X' + Date.now() + Math.floor(Math.random() * 90 + 10);
   if (b.action === 'mail') {
     if (L.kind !== 'learner') return { ok: false, error: '학습자 계정으로 들어와야 쓸 수 있습니다.' };
     const read = {}; db.reads.filter(x => x.name === L.name).forEach(x => { read[x.id] = x.at; });
     const mine = db.mails.filter(forMe);
     const next = mine.filter(m => at(m.date, m.time) > now).sort((x, y) => at(x.date, x.time) - at(y.date, y.time))[0];
-    return { ok: true, me: L.name, team: L.team, client: L.client, mails: mine.filter(m => at(m.date, m.time) <= now).sort((x, y) => at(y.date, y.time) - at(x.date, x.time))
-      .map(m => Object.assign({}, m, { note: undefined, files: filesOf(m.files), read: read[m.id] || '' })), next: next ? next.date + ' ' + next.time : '' };
+    const X = demoX(db, L.name, L.team, read); delete X.map; delete X.view;
+    return Object.assign({ ok: true, me: L.name, team: L.team, client: L.client, mails: mine.filter(m => at(m.date, m.time) <= now).sort((x, y) => at(y.date, y.time) - at(x.date, x.time))
+      .map(m => Object.assign({}, m, { note: undefined, files: filesOf(m.files), read: read[m.id] || '' })), next: next ? next.date + ' ' + next.time : '' }, X);
   }
   if (b.action === 'mailRead') {
     if (!db.reads.some(x => x.id === b.id && x.name === L.name)) { db.reads.push({ id: b.id, name: L.name, team: L.team, at: new Date().toISOString() }); put(); }
     return { ok: true, id: b.id };
   }
+  if (b.action === 'mailSend') {
+    const m = b.mail || {}, X = demoX(db, L.name, L.team);
+    if (!X.clientRoles.list.some(r => r.code === m.toRole)) return { ok: false, error: '받는 사람을 우리 고객사 인물 중에서 골라 주세요.' };
+    if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
+    if (String(m.body || '').trim().length < 10) return { ok: false, error: '본문(안내문)을 붙여 넣어 주세요.' };
+    const id = nid(); db.x.push({ id, thread: m.thread || id, at: new Date().toISOString(), kind: '보냄', fromName: L.name, fromRole: '', toName: '', toRole: m.toRole, subject: m.subject, body: m.body, files: filesOf(m.files), team: L.team });
+    put(); return { ok: true, id };
+  }
+  if (b.action === 'mailReply') {
+    const orig = db.x.find(x => x.id === b.id && x.kind === '보냄'); if (!orig) return { ok: false, error: '없는 메일입니다.' };
+    const role = demoRoles().find(r => r.code === orig.toRole), staffer = L.kind !== 'learner';
+    if (!staffer && !(role && sameName(role.holder, L.name))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 답장할 수 있습니다.' };
+    const r = b.reply || {};
+    if (VERDICTS.indexOf(r.verdict) < 0) return { ok: false, error: '판정(보낼 수 있다 / 고쳐서 보내자 / 못 보낸다)을 골라 주세요.' };
+    if (!String(r.reason || '').trim()) return { ok: false, error: '이유를 써 주세요.' };
+    const id = nid(); db.x.push({ id, thread: orig.thread, at: new Date().toISOString(), kind: '답장', fromName: staffer ? '(강사) ' + L.name : L.name, fromRole: orig.toRole, toName: orig.fromName, toRole: '',
+      subject: /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject, body: r.body || '', verdict: r.verdict, reason: r.reason, change: r.change || '', files: [], team: orig.team });
+    put(); return { ok: true, id };
+  }
   if (b.action === 'mailAll') {
     const roster = {}; ['1팀', '2팀', '3팀', '4팀'].forEach(t => roster[t] = BG.demoMembers(t));
-    return { ok: true, admin: L.kind === 'admin', roster, now: Date.now(), mails: db.mails.slice().sort((x, y) => at(x.date, x.time) - at(y.date, y.time)), reads: db.reads };
+    const X = demoX(db, '', '');
+    return { ok: true, admin: L.kind === 'admin', roster, now: Date.now(), mails: db.mails.slice().sort((x, y) => at(x.date, x.time) - at(y.date, y.time)), reads: db.reads,
+      roles: demoRoles(), mailx: db.x.map(x => Object.assign(X.view(x), { writer: x.fromName, toName: x.toName })) };
   }
   if (b.action === 'mailSave') {
     if (L.kind !== 'admin') return { ok: false, error: '메일은 강사 계정으로 씁니다.' };
@@ -123,7 +169,7 @@ function demo(b) {
   }
   return { ok: false, error: '알 수 없는 요청입니다.' };
 }
-const demoBanner = () => S.demoNote || !API ? `<div class="box warm">🧪 <b>미리보기(연습 모드)</b> — 서버에 메일함이 아직 없어서 이 브라우저 안에서만 보여 줍니다. 읽음 표시·고친 메일은 다른 사람에게 보이지 않아요.</div>` : '';
+const demoBanner = () => S.demoNote || !API ? `<div class="box warm">🧪 <b>미리보기(연습 모드)</b> — 서버에 메일함이 아직 없어서 이 브라우저 안에서만 보여 줍니다. 읽음 표시·보낸 메일은 다른 사람에게 보이지 않아요.</div>` : '';
 
 /* ---------- 시작 ---------- */
 async function start() {
@@ -133,63 +179,199 @@ async function start() {
 }
 window.addEventListener('bg-login', start);
 
-/* ---------- 학습자: 받은편지함 ---------- */
+/* ---------- 학습자: 받은편지함 · 보낸편지함 · 역할 메일함 · 새 메일 ---------- */
+const stamp = m => m.x ? new Date(m.at).getTime() : at(m.date, m.time);
+const byNew = (a, b) => stamp(b) - stamp(a);
+const roleLabel = r => `${r.person} ${r.title}`;
+function folders() {
+  const r = S.r, f = [['in', '받은편지함', r.mails.concat(r.inboxX || [])], ['sent', '보낸편지함', r.sent || []]];
+  (r.myRoles || []).forEach(x => f.push(['role:' + x.code, `역할 · ${x.person}`, (r.roleBox || []).filter(m => m.toRole === x.code), x]));
+  return f;
+}
+function listOf(key) { const f = folders().find(x => x[0] === key) || folders()[0]; return f[2].slice().sort(byNew); }
+
 async function inbox(keep) {
   const r = await call({ action: 'mail' });
   if (!r.ok) { $('out').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
-  S.r = r;
-  const unread = r.mails.filter(m => !m.read).length;
-  document.title = (unread ? `(${unread}) ` : '') + '배움결 메일함';
-  if (!r.mails.some(m => m.id === S.sel)) S.sel = '';
-  const nextTxt = r.next ? `다음 메일은 ${md(r.next.slice(0, 10))} (${wk(r.next.slice(0, 10))}) ${ampm(r.next.slice(11))}에 옵니다.` : '';
-  $('out').innerHTML = demoBanner() + `<div class="mbox ${S.sel && window.innerWidth <= 760 ? 'open' : ''}" id="mbox">
-    <div class="lcol"><div class="lhead">받은편지함 ${unread ? `<span class="n">${unread}</span>` : ''}<span class="me">${esc(r.me)} · 과정개발팀 수습<br>${esc(r.team)}${r.client ? ' · ' + esc(r.client) : ''}</span></div>
-      <div class="list" id="list">${r.mails.length ? r.mails.map(m => `<button class="item ${m.read ? '' : 'unread'} ${m.id === S.sel ? 'on' : ''}" data-id="${esc(m.id)}">
-        ${av(m.from)}<span class="fr">${esc(m.from)}</span><span class="tm">${filesOf(m.files).length ? '📎 ' : ''}${esc(timeLabel(m))}</span>
-        <span class="sj">${esc(m.subject)}</span><span class="sn">${esc(snippet(m.body))}</span></button>`).join('')
-        : `<div class="rempty">아직 받은 메일이 없어요.<br>${esc(nextTxt)}</div>`}
-        ${r.mails.length && nextTxt ? `<div class="empty" style="padding:12px 14px">${esc(nextTxt)}</div>` : ''}</div></div>
+  S.r = r; S.folder = S.folder || 'in';
+  if (!folders().some(f => f[0] === S.folder)) S.folder = 'in';
+  if (keep && (S.compose || S.replying)) { drawFolders(); drawList(); return; }   // 쓰는 중이면 목록만 새로
+  const fl = folders();
+  const unIn = fl[0][2].filter(m => !m.read).length, unRole = fl.slice(2).reduce((n, f) => n + f[2].filter(m => !m.read).length, 0);
+  document.title = (unIn + unRole ? `(${unIn + unRole}) ` : '') + '배움결 메일함';
+  if (!listOf(S.folder).some(m => m.id === S.sel)) S.sel = '';
+  const nextTxt = r.next ? `다음 회사 메일은 ${md(r.next.slice(0, 10))} (${wk(r.next.slice(0, 10))}) ${ampm(r.next.slice(11))}에 옵니다.` : '';
+  S.nextTxt = nextTxt;
+  $('out').innerHTML = demoBanner() + `<div class="mbox ${(S.sel || S.compose) && window.innerWidth <= 760 ? 'open' : ''}" id="mbox">
+    <div class="lcol"><div class="lhead"><button class="small" id="newMail">✏️ 새 메일</button><span class="me">${esc(r.me)} · 과정개발팀 수습<br>${esc(r.team)}${r.client ? ' · ' + esc(r.client) : ''}</span></div>
+      <div class="folders" id="folders"></div><div class="list" id="list"></div></div>
     <div class="reader" id="reader"></div></div>`;
+  $('newMail').onclick = () => compose({});
+  drawFolders(); drawList();
+  if (S.compose) drawCompose(); else drawReader();
+}
+function drawFolders() {
+  $('folders').innerHTML = folders().map(f => { const n = f[2].filter(m => !m.read && !(f[0] === 'sent')).length;
+    return `<button class="fd ${S.folder === f[0] ? 'on' : ''}" data-f="${esc(f[0])}">${esc(f[1])}${n ? ` <span class="n">${n}</span>` : ''}</button>`; }).join('');
+  $('folders').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.folder = b.dataset.f; S.sel = ''; S.compose = null; S.replying = null; drawFolders(); drawList(); drawReader(); });
+}
+function itemHtml(m) {
+  const inSent = S.folder === 'sent', isRole = S.folder.startsWith('role:');
+  const who = inSent ? '받는 사람: ' + (m.kind === '답장' ? (m.toName ? m.toName : '보낸 사람') : (m.to || '').replace(/ <.*$/, '')) : isRole ? m.from + ' (' + (m.team || '') + ')' : m.from;
+  const tag = m.verdict ? `<span class="vd v${VERDICTS.indexOf(m.verdict)}">${esc(m.verdict)}</span> ` : isRole && (m.replies || []).length ? '<span class="vd done">답장함</span> ' : '';
+  const unread = !inSent && !m.read;
+  return `<button class="item ${unread ? 'unread' : ''} ${m.id === S.sel ? 'on' : ''}" data-id="${esc(m.id)}">
+    ${av(inSent ? (m.kind === '답장' ? m.from : '나') : m.from)}<span class="fr">${esc(who)}</span><span class="tm">${filesOf(m.files).length ? '📎 ' : ''}${esc(timeLabel(m))}</span>
+    <span class="sj">${tag}${esc(m.subject)}</span><span class="sn">${esc(m.verdict ? m.reason : snippet(m.body))}</span></button>`;
+}
+function drawList() {
+  const list = listOf(S.folder), isRole = S.folder.startsWith('role:');
+  const role = isRole ? folders().find(f => f[0] === S.folder)[3] : null;
+  let h = role ? `<div class="rolenote">🎭 지금은 <b>${esc(role.client)} ${esc(roleLabel(role))}</b>입니다. 이 인물에게 온 메일에 그 사람 말투로 답장하세요.</div>` : '';
+  h += list.length ? list.map(itemHtml).join('') : `<div class="rempty">${S.folder === 'in' ? '아직 받은 메일이 없어요.' : S.folder === 'sent' ? '아직 보낸 메일이 없어요.' : '아직 이 인물에게 온 메일이 없어요.'}</div>`;
+  if (S.folder === 'in' && S.nextTxt) h += `<div class="empty" style="padding:12px 14px">${esc(S.nextTxt)}</div>`;
+  $('list').innerHTML = h;
   $('list').querySelectorAll('[data-id]').forEach(el => el.onclick = () => open(el.dataset.id));
-  drawReader();
+}
+const allMine = () => folders().flatMap(f => f[2]);
+const findMail = id => allMine().find(x => x.id === id);
+const threadOf = t => allMine().filter(x => x.thread === t);
+function reviewHtml(m) {
+  return `<div class="review"><div class="rv-h"><span class="vd v${VERDICTS.indexOf(m.verdict)}">${esc(m.verdict)}</span> 검토 결과</div>
+    <div class="rv-r"><b>이유</b><div>${renderBody(m.reason)}</div></div>${m.change ? `<div class="rv-r"><b>꼭 바꾸고 싶은 문장</b><div>${renderBody(m.change)}</div></div>` : ''}</div>`;
+}
+const quote = m => `\n\n> ---------- 원본 메일 ----------\n> 보낸 날짜: ${fullTime(m)}\n> 제목: ${m.subject}\n>\n` + String(m.body || '').split('\n').map(l => '> ' + l).join('\n');
+function xReaderHtml(m) {
+  const isRole = S.folder.startsWith('role:'), inSent = S.folder === 'sent';
+  const fromLine = m.kind === '보냄' ? (isRole ? `${esc(m.from)} <small>${esc(m.team)} · ㈜배움결 과정개발팀</small>` : '나 <small>㈜배움결 과정개발팀</small>') : `${esc(m.from)} <small>&lt;${esc(m.fromAddr)}&gt;</small>`;
+  const toLine = m.kind === '보냄' ? (isRole ? '나 (' + esc(m.to.replace(/ <.*$/, '')) + ' 역할)' : esc(m.to)) : (inSent ? esc(m.toName || '') : '나');
+  const orig = m.kind === '답장' ? threadOf(m.thread).filter(x => x.kind === '보냄').sort(byNew)[0] : null;
+  let h = `<button class="ghost small back" data-back>← 목록</button>
+    <h1>${esc(m.subject)}</h1>
+    <div class="hd">${av(m.kind === '보냄' && !isRole ? '나' : m.from)}<div class="nm">${fromLine}</div><div class="dt">${esc(fullTime(m))}</div><div class="to">받는 사람: ${toLine}</div>${m.fromClient ? `<div class="cc">${esc(m.fromClient)}</div>` : ''}</div>`;
+  if (m.verdict) h += reviewHtml(m);
+  h += `<div class="body">${renderBody(m.body + (orig ? quote(orig) : ''))}</div>`;
+  const files = filesOf(m.files);
+  if (files.length) h += `<div class="files">${files.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">📎 <b>${esc(f.title)}</b></a>`).join('')}</div>`;
+  if (m.kind === '보냄' && !isRole) {   // 내가 보낸 메일: 받은 답장 보여 주기
+    const reps = (S.r.inboxX || []).filter(x => x.thread === m.thread);
+    h += `<div class="thread"><b>답장 ${reps.length}통</b>${reps.length ? reps.sort(byNew).map(x => `<button class="ghost small" data-go="${esc(x.id)}">${esc(x.verdict)} · ${esc(x.from)} · ${esc(timeLabel(x))}</button>`).join(' ') : ' <span class="sub">아직 답장이 없어요.</span>'}</div>`;
+  }
+  if (m.kind === '답장' && !inSent) h += `<div class="actions"><button data-again>고쳐서 다시 보내기</button><span class="sub">같은 분에게, 고친 안내문을 다시 보냅니다.</span></div>`;
+  if (isRole) {
+    const reps = m.replies || [];
+    if (reps.length) h += `<div class="thread"><b>내가 보낸 답장</b>${reps.map(x => reviewHtml(x) + (x.body ? `<div class="body">${renderBody(x.body)}</div>` : '')).join('')}</div>`;
+    h += `<div class="actions"><button data-reply>${reps.length ? '한 번 더 답장하기' : '↩ 답장하기'}</button><span class="sub">${esc(m.to.replace(/ <.*$/, ''))}(으)로 답합니다.</span></div><div id="replyBox"></div>`;
+  }
+  return h;
 }
 function drawReader() {
-  const m = (S.r.mails || []).find(x => x.id === S.sel), el = $('reader');
-  if (!el) return;
-  el.innerHTML = m ? readerHtml(m, { back: true, me: S.r.me, team: S.r.team }) : `<div class="rempty">${S.r.mails.length ? (S.r.mails.some(x => !x.read) ? `📩 안 읽은 메일 ${S.r.mails.filter(x => !x.read).length}통<br>왼쪽에서 메일을 눌러 열어 보세요.` : '왼쪽에서 메일을 골라 주세요.') : ''}</div>`;
-  const bk = el.querySelector('[data-back]'); if (bk) bk.onclick = () => { S.sel = ''; $('mbox').classList.remove('open'); window.scrollTo(0, 0); };
+  const el = $('reader'); if (!el) return;
+  const m = findMail(S.sel);
+  if (!m) {
+    const un = folders()[0][2].filter(x => !x.read).length;
+    el.innerHTML = `<div class="rempty">${un ? `📩 안 읽은 메일 ${un}통<br>왼쪽에서 메일을 눌러 열어 보세요.` : '왼쪽에서 메일을 골라 주세요.'}<br><br><button class="ghost" data-new>✏️ 새 메일 쓰기</button></div>`;
+    el.querySelector('[data-new]').onclick = () => compose({});
+    return;
+  }
+  el.innerHTML = m.x ? xReaderHtml(m) : readerHtml(m, { back: true, me: S.r.me, team: S.r.team });
+  const q = s => el.querySelector(s);
+  if (q('[data-back]')) q('[data-back]').onclick = () => { S.sel = ''; $('mbox').classList.remove('open'); drawList(); window.scrollTo(0, 0); };
+  el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.folder = 'in'; drawFolders(); drawList(); open(b.dataset.go); });
+  if (q('[data-again]')) q('[data-again]').onclick = () => {
+    const orig = threadOf(m.thread).filter(x => x.kind === '보냄').sort(byNew)[0] || {};
+    compose({ toRole: m.fromRole, thread: m.thread, subject: orig.subject ? orig.subject.replace(/^(\[수정\]\s*)?/, '[수정] ') : m.subject, body: orig.body || '' });
+  };
+  if (q('[data-reply]')) q('[data-reply]').onclick = () => replyForm(m);
 }
 async function open(id) {
-  S.sel = id;
+  S.sel = id; S.compose = null; S.replying = null;
   $('list').querySelectorAll('.item').forEach(el => el.classList.toggle('on', el.dataset.id === id));
   if (window.innerWidth <= 760) { $('mbox').classList.add('open'); window.scrollTo(0, 0); }
   $('reader').scrollTop = 0;
   drawReader();
-  const m = S.r.mails.find(x => x.id === id);
-  if (m && !m.read) {
+  const m = findMail(id);
+  if (m && !m.read && S.folder !== 'sent') {
     m.read = new Date().toISOString();
-    const it = $('list').querySelector(`[data-id="${CSS.escape(id)}"]`); if (it) it.classList.remove('unread');
-    const n = S.r.mails.filter(x => !x.read).length, badge = document.querySelector('.lhead .n');
-    if (badge) { if (n) badge.textContent = n; else badge.remove(); }
+    drawFolders(); drawList();
+    const n = folders().reduce((s, f) => s + (f[0] === 'sent' ? 0 : f[2].filter(x => !x.read).length), 0);
     document.title = (n ? `(${n}) ` : '') + '배움결 메일함';
     call({ action: 'mailRead', id }).catch(() => {});
   }
 }
-/* 열어 둔 채로 있으면 2분마다 새 메일 확인 */
-setInterval(() => { const L = BG.getLogin(); if (L && L.kind === 'learner' && S.r && !document.hidden) inbox(true); }, 120000);
+
+/* 새 메일: 우리 팀 고객사 인물 4명 중 한 명에게. 추천 = 자리 하나 밀기 */
+function compose(init) {
+  const cr = S.r.clientRoles || { list: [], suggest: '' };
+  S.compose = Object.assign({ toRole: cr.suggest, thread: '', subject: '[검토 요청] 사전 안내문', body: '', files: '' }, init);
+  S.sel = ''; S.replying = null;
+  if (window.innerWidth <= 760) { $('mbox').classList.add('open'); window.scrollTo(0, 0); }
+  drawCompose();
+}
+function drawCompose() {
+  const c = S.compose, cr = S.r.clientRoles || { list: [], suggest: '' }, el = $('reader');
+  if (!cr.list.length) { el.innerHTML = '<div class="rempty">우리 팀 고객사 인물 정보가 아직 없어요. 강사에게 알려 주세요.</div>'; return; }
+  const tpl = r => `${r.person} ${r.title}님, 안녕하세요.\n㈜배움결 과정개발팀 ${S.r.me}입니다.\n\n이번 과정 참가자에게 보낼 사전 안내문입니다. ${S.r.client || '귀사'} 이름으로 나가는 글이라 보내기 전에 확인 부탁드립니다.\n\n---------- 사전 안내문 ----------\n(여기에 안내문 반영본을 붙여 넣으세요)\n\n${S.r.me} 드림`;
+  if (!c.body) c.body = tpl(cr.list.find(r => r.code === c.toRole) || cr.list[0]);
+  el.innerHTML = `<button class="ghost small back" data-back>← 목록</button><h1>${c.thread ? '고친 안내문 다시 보내기' : '새 메일'}</h1>
+    <label>받는 사람 <small>우리 팀 고객사 인물 · ★ = 오늘 짝(자리 하나 밀기)</small></label>
+    <select id="c-to">${cr.list.map(r => `<option value="${esc(r.code)}" ${r.code === c.toRole ? 'selected' : ''}>${r.code === cr.suggest ? '★ ' : ''}${esc(r.person)} ${esc(r.title)} · ${esc(r.client)} &lt;${esc(r.addr)}&gt;</option>`).join('')}</select>
+    <label>제목</label><input id="c-subject" value="${esc(c.subject)}">
+    <label>본문 <small>안내문은 워크북 6-2 반영본을 그대로 붙여 넣습니다</small></label><textarea id="c-body" rows="18">${esc(c.body)}</textarea>
+    <label>첨부 링크 <small>(선택) 홍보물·안내문 파일이 드라이브에 있으면 "제목 | https://..."</small></label><input id="c-files" value="${esc(c.files)}">
+    <div class="actions"><button id="c-send">보내기</button><button class="ghost" id="c-cancel">취소</button><span class="sub" id="c-msg"></span></div>`;
+  const v = id => $(id).value;
+  const keep = () => Object.assign(c, { toRole: v('c-to'), subject: v('c-subject'), body: v('c-body'), files: v('c-files') });
+  ['c-subject', 'c-body', 'c-files'].forEach(id => $(id).addEventListener('input', keep));
+  $('c-to').onchange = () => { const before = c.body, prev = cr.list.find(r => r.code === c.toRole), next = cr.list.find(r => r.code === v('c-to'));
+    keep(); if (prev && next && before.startsWith(prev.person + ' ' + prev.title + '님')) { c.body = before.replace(prev.person + ' ' + prev.title + '님', next.person + ' ' + next.title + '님'); $('c-body').value = c.body; } };
+  el.querySelector('[data-back]').onclick = $('c-cancel').onclick = () => { S.compose = null; $('mbox').classList.remove('open'); drawReader(); };
+  $('c-send').onclick = async () => {
+    keep(); if (/여기에 안내문 반영본을 붙여 넣으세요/.test(c.body)) { $('c-msg').textContent = '안내문을 붙여 넣어 주세요.'; return; }
+    const b = $('c-send'); b.disabled = true; $('c-msg').textContent = '보내는 중…';
+    const r = await call({ action: 'mailSend', mail: { toRole: c.toRole, thread: c.thread, subject: c.subject, body: c.body, files: c.files } }).catch(e => ({ ok: false, error: String(e) }));
+    b.disabled = false;
+    if (!r.ok) { $('c-msg').textContent = r.error; return; }
+    S.compose = null; S.folder = 'sent'; S.sel = r.id; await inbox(); open(r.id);
+  };
+}
+/* 역할 답장: 판정 · 이유 · 바꾸고 싶은 문장(= 워크북 7-1 검토 카드) + 하고 싶은 말 */
+function replyForm(m) {
+  S.replying = m.id;
+  const box = $('replyBox');
+  box.innerHTML = `<div class="pv" style="margin-top:12px"><b>↩ ${esc(m.to.replace(/ <.*$/, ''))}(으)로 답장</b>
+    <label>판정</label><div class="checks">${VERDICTS.map((x, i) => `<label><input type="radio" name="vd" value="${esc(x)}">${esc(x)}</label>`).join('')}</div>
+    <label>이유 <small>이 인물이라면 왜 그렇게 판단할까요?</small></label><textarea id="r-reason" rows="4" style="min-height:0"></textarea>
+    <label>꼭 바꾸고 싶은 문장 하나 <small>원문 → 바꾼 문장</small></label><textarea id="r-change" rows="3" style="min-height:0"></textarea>
+    <label>하고 싶은 말 <small>(선택) 이 인물의 말투로 쓰는 메일 본문</small></label><textarea id="r-body" rows="4" style="min-height:0"></textarea>
+    <div class="actions"><button id="r-send">답장 보내기</button><button class="ghost" id="r-cancel">취소</button><span class="sub" id="r-msg"></span></div></div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('r-cancel').onclick = () => { S.replying = null; box.innerHTML = ''; };
+  $('r-send').onclick = async () => {
+    const vd = box.querySelector('[name=vd]:checked');
+    const reply = { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value };
+    const b = $('r-send'); b.disabled = true; $('r-msg').textContent = '보내는 중…';
+    const r = await call({ action: 'mailReply', id: m.id, reply }).catch(e => ({ ok: false, error: String(e) }));
+    b.disabled = false;
+    if (!r.ok) { $('r-msg').textContent = r.error; return; }
+    S.replying = null; await inbox(); open(m.id);
+  };
+}
+/* 열어 둔 채로 있으면 45초마다 새 메일 확인 */
+setInterval(() => { const L = BG.getLogin(); if (L && L.kind === 'learner' && S.r && !document.hidden) inbox(true); }, 45000);
 
 /* ---------- 운영진·강사 ---------- */
 async function staff(msg) {
   const r = await call({ action: 'mailAll' });
   if (!r.ok) { $('out').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
   S.st = r;
-  const tabs = [['list', '메일 목록'], ...(r.admin ? [['write', S.edit && S.edit.id ? '메일 고치기' : '새 메일 쓰기']] : []), ['reads', '열람 현황']];
+  const tabs = [['list', '회사 메일 목록'], ...(r.admin ? [['write', S.edit && S.edit.id ? '메일 고치기' : '새 메일 쓰기']] : []), ['x', `주고받은 메일 (${(r.mailx || []).filter(x => x.kind === '보냄').length})`], ['reads', '열람 현황']];
   $('out').innerHTML = demoBanner() + `<h2 style="margin-top:6px">배움결 메일함 · 운영</h2>
     <p class="sub">학습자는 날짜·시각이 되면 자기 받은편지함에서 메일을 엽니다. 슬랙에는 "📩 새 메일 · ${location.origin}/mail/" 링크만 올리면 됩니다.${r.admin ? '' : ' 메일 쓰기·고치기는 강사 계정에서 합니다.'}</p>
     ${msg ? `<div class="msg ok">${esc(msg)}</div>` : ''}
     <div class="tabs">${tabs.map(([k, t]) => `<button class="${S.tab === k ? '' : 'ghost'}" data-tab="${k}">${t}</button>`).join('')}</div><div id="pane"></div>`;
   $('out').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if (S.tab !== 'write') S.edit = null; staff(); });
-  if (S.tab === 'write' && r.admin) write(); else if (S.tab === 'reads') reads(); else list();
+  if (S.tab === 'write' && r.admin) write(); else if (S.tab === 'reads') reads(); else if (S.tab === 'x') xmails(); else list();
 }
 const people = () => Object.keys(S.st.roster).flatMap(t => S.st.roster[t].map(n => ({ name: n, team: t })));
 const targets = m => people().filter(p => String(m.to).split(/[,，;\n]/).map(x => x.trim()).some(x => x === '전체' || x === p.team || x.replace(/\s+/g, '') === p.name.replace(/\s+/g, '')));
@@ -279,6 +461,47 @@ function reads() {
   };
   $('pane').innerHTML = `<p class="sub">✓ = 처음 연 시각 · 안 엶 = 받았지만 아직 안 열어 봄 · 점 = 받는 사람이 아님</p><div class="scroll"><table class="grid"><tr><th>이름</th>${ms.map(m => `<th title="${esc(m.subject)}">${md(m.date)} ${esc(m.from.split(' ')[0])}<br><small>${esc(m.to)}</small></th>`).join('')}</tr>` +
     ps.map(p => `<tr><td>${esc(p.team)} ${esc(p.name)}</td>${ms.map(m => cell(m, p)).join('')}</tr>`).join('') + '</table></div>';
+}
+
+/* ---------- 운영진·강사: 주고받은 메일(학습자 ↔ 고객사 역할) ---------- */
+function xmails() {
+  const xs = S.st.mailx || [], roles = S.st.roles || [], rmap = {}; roles.forEach(r => { rmap[r.code] = r; });
+  const sends = xs.filter(x => x.kind === '보냄').sort(byNew);
+  const reps = t => xs.filter(x => x.kind === '답장' && x.thread === t).sort((a, b) => stamp(a) - stamp(b));
+  const threads = {}; sends.forEach(x => { (threads[x.thread] = threads[x.thread] || []).push(x); });
+  let h = `<p class="sub">학습자가 고객사 인물에게 보낸 메일과 역할 답장입니다. 맡은 학습자가 없거나 결석이면 여기서 그 인물로 대신 답장합니다.</p>`;
+  h += sends.length ? `<div class="scroll"><table><tr><th>보낸 때</th><th>팀</th><th>보낸 사람</th><th>받는 인물</th><th>역할 카드</th><th>답장</th><th></th></tr>` + sends.map(x => {
+    const r = rmap[x.toRole] || {}, rp = reps(x.thread).filter(y => stamp(y) > stamp(x)), last = rp[rp.length - 1];
+    return `<tr><td style="white-space:nowrap">${md(x.date)} ${esc(x.time)}</td><td>${esc(x.team)}</td><td>${esc(x.fromName || x.from)}</td><td>${esc((r.person || '') + ' ' + (r.title || ''))}</td>
+      <td>${r.holder ? esc(r.holder) : '<span class="state">맡은 사람 없음</span>'}</td><td>${last ? `<span class="vd v${VERDICTS.indexOf(last.verdict)}">${esc(last.verdict)}</span> <small class="sub">${esc(last.writer)}</small>` : '<span class="state">대기</span>'}</td>
+      <td><button class="ghost small" data-xt="${esc(x.id)}">보기 · 대신 답장</button></td></tr>`; }).join('') + '</table></div>' : '<div class="box empty">아직 학습자가 보낸 메일이 없습니다.</div>';
+  const miss = roles.filter(r => !r.holder);
+  h += `<h2>역할 카드 배정 <small class="sub" style="font-size:14px;font-weight:400">시트 '역할' 탭 H열 · ★ 받는 사람 추천은 "내 카드 번호 + 1"</small></h2>
+    ${miss.length ? `<div class="msg err">맡은 학습자가 없는 인물 ${miss.length}명: ${esc(miss.map(r => r.code + ' ' + r.person).join(', '))} — 이 인물에게 온 메일은 강사가 답합니다.</div>` : ''}
+    <div class="scroll"><table><tr><th>역할</th><th>인물</th><th>고객사 (위탁 팀)</th><th>카드 가진 학습자</th></tr>${roles.map(r => `<tr><td>${esc(r.code)}</td><td>${esc(r.person)} ${esc(r.title)}</td><td>${esc(r.client)} (${esc(r.team)})</td><td>${esc(r.holder || '–')} ${r.holder ? '' : ''}</td></tr>`).join('')}</table></div><div id="xt"></div>`;
+  $('pane').innerHTML = h;
+  $('pane').querySelectorAll('[data-xt]').forEach(b => b.onclick = () => xthread(b.dataset.xt));
+}
+function xthread(id) {
+  const xs = S.st.mailx || [], x = xs.find(y => y.id === id); if (!x) return;
+  const all = xs.filter(y => y.thread === x.thread).sort((a, b) => stamp(a) - stamp(b));
+  let h = `<h2>오간 메일 <small class="sub" style="font-size:14px;font-weight:400">${esc(x.team)} · ${esc(x.fromName || x.from)} ↔ ${esc(x.to.replace(/ <.*$/, ''))}</small></h2>`;
+  h += all.map(m => `<div class="pv" style="margin:10px 0"><div class="sub" style="font-size:13px">${esc(fullTime(m))} · ${m.kind === '보냄' ? '보냄: ' + esc(m.fromName || m.from) : '답장: ' + esc(m.from) + ' (쓴 사람 ' + esc(m.writer) + ')'}</div>
+    <h3 style="margin:4px 0 8px">${esc(m.subject)}</h3>${m.verdict ? reviewHtml(m) : ''}<div class="body">${renderBody(m.body)}</div></div>`).join('');
+  const last = all.filter(y => y.kind === '보냄').pop();
+  h += `<div class="actions"><button id="xr">이 인물로 대신 답장</button></div><div id="replyBox"></div>`;
+  $('xt').innerHTML = h;
+  $('xt').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('xr').onclick = () => {
+    S.folder = 'staff';
+    replyForm(last);
+    $('r-send').onclick = async () => {
+      const box = $('replyBox'), vd = box.querySelector('[name=vd]:checked');
+      const r = await call({ action: 'mailReply', id: last.id, reply: { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value } });
+      if (!r.ok) { $('r-msg').textContent = r.error; return; }
+      await staff('대신 답장을 보냈어요.'); S.tab = 'x'; xthread(id);
+    };
+  };
 }
 
 BG.menu();
