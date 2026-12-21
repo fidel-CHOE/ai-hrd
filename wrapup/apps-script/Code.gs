@@ -139,6 +139,7 @@ function setup() {
     ['ALLOW_FUTURE', 'N', 'Y면 오늘 이후 날짜에도 쓸 수 있음(사전 점검용)'],
     ['NOTICE', '', '과정 홈 맨 위에 띄울 한 줄 공지(비우면 안 보임)'],
     ['SLACK_WEBHOOK', '', '(선택) 전체·운영 채널 Incoming Webhook URL. SOS와 아침·마감 알림이 여기로 갑니다'],
+    ['SLACK_MAIL_WEBHOOK', '', '(선택) 배움결 메일함에서 학습자가 메일을 보내거나 답장하면 알릴 채널의 Incoming Webhook URL'],
     ['MATERIALS_FOLDER_ID', '', '학습자 자료 드라이브 폴더 ID(주소의 folders/ 뒤). 과정 홈 Admin의 자료 넣기 창에서 이 폴더를 둘러봅니다'],
     ['PEER_DATES', '', '(선택) 상호평가 여는 날, 쉼표로(예: 2026-12-24,2027-01-08). 비우면 12/24·1/8·1/15·1/22'],
     ['PEER_OPEN_TIME', '17:50', '상호평가가 열리는 시각(그날 저녁 랩업이 끝나는 때)'],
@@ -269,6 +270,17 @@ function slack_(url, text) {
   catch (e) { /* 알림 실패는 저장을 막지 않습니다 */ }
 }
 
+/** 메일 도착 알림. 저장이 끝나고 잠금을 푼 뒤 doPost가 보냅니다. 학습자 이름·제목은 넣지 않습니다. */
+let MAIL_ALERT = '';
+/** 편집기에서 실행: 설정 SLACK_MAIL_WEBHOOK 주소로 시험 알림을 한 번 보내고, 결과를 실행 로그에 남깁니다. */
+function testMailSlack() {
+  const url = String(config_().SLACK_MAIL_WEBHOOK || '').trim();
+  if (!/^https:\/\/hooks\.slack\.com\//.test(url)) { console.log('설정 탭 SLACK_MAIL_WEBHOOK에 https://hooks.slack.com/ 주소가 없습니다.'); return; }
+  const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ text: ':envelope_with_arrow: 배움결 메일함 시험 알림이에요 → ' + SITE + '/mail/' }) });
+  console.log(res.getResponseCode() === 200 ? '보냈습니다. 슬랙 채널을 확인하세요.' : '슬랙이 거절했습니다: ' + res.getResponseCode() + ' ' + res.getContentText());
+}
+
 /* ---------- 입출력 ---------- */
 
 function doGet(e) {
@@ -289,6 +301,7 @@ const BUSY = '지금 저장이 몰려 있어요. 잠시 뒤에 다시 눌러 주
 /** 화면은 Content-Type: text/plain 으로 JSON을 보냅니다(브라우저 사전 요청을 피하려고). */
 function doPost(e) {
   let lock = null;
+  MAIL_ALERT = '';
   try {
     const b = JSON.parse(e.postData.contents || '{}');
     READ_MEMO = READ_ACTIONS.indexOf(b.action) >= 0 ? {} : null;
@@ -316,6 +329,7 @@ function doPost(e) {
     return json_({ ok: false, error: String(err) });
   } finally {
     if (lock) lock.releaseLock();
+    if (MAIL_ALERT) { try { slack_(config_().SLACK_MAIL_WEBHOOK, MAIL_ALERT); } catch (e) { /* 알림 실패는 저장을 막지 않습니다 */ } }
   }
 }
 
@@ -1321,7 +1335,7 @@ function mailSend_(b) {
   const L = learner_(b);
   if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
   const m = b.mail || {}, me = L.me.name, team = L.team.team;
-  const cr = clientRoles_(roles_(), me, team);
+  const all = roles_(), cr = clientRoles_(all, me, team);
   if (!cr.list.some(r => r.code === m.toRole)) return { ok: false, error: '받는 사람을 우리 고객사 인물 중에서 골라 주세요.' };
   if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
   if (String(m.body || '').trim().length < 10) return { ok: false, error: '본문(안내문)을 붙여 넣어 주세요.' };
@@ -1329,6 +1343,8 @@ function mailSend_(b) {
   const id = newId_('X'), thread = String(m.thread || '') || id;
   sheet_(SH.MAILX).appendRow([id, thread, new Date(), '보냄', me, '', '', m.toRole, String(m.subject).trim().slice(0, 200), String(m.body).slice(0, 20000),
     '', '', '', String(m.files || '').slice(0, 2000), team]);
+  const to = all.find(r => r.code === m.toRole);
+  MAIL_ALERT = ':envelope_with_arrow: ' + (to.holdTeam ? to.holdTeam + ' · ' : '') + to.person + ' ' + to.title + '(' + to.client + ') 앞으로 새 메일이 왔어요. 보낸 팀: ' + team + ' → ' + SITE + '/mail/';
   return { ok: true, id: id };
 }
 function mailReply_(b) {
@@ -1347,6 +1363,7 @@ function mailReply_(b) {
   rolesHead_();
   const id = newId_('X'), subj = /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject;
   sheet_(SH.MAILX).appendRow([id, orig.thread, new Date(), '답장', s ? '(강사) ' + s.name : a.name, orig.toRole, orig.fromName, '', subj.slice(0, 200),
-    String(r.body || '').slice(0, 10000), r.verdict, String(r.reason).slice(0, 2000), String(r.change || '').slice(0, 2000), '', orig.team]);
+    String(r.body || '').slice(0, 10000), r.verdict, String(r.reason || '').slice(0, 2000), String(r.change || '').slice(0, 2000), '', orig.team]);
+  MAIL_ALERT = ':mailbox_with_mail: ' + orig.team + '이 보낸 메일에 ' + (role ? role.person + ' ' + role.title + '(' + role.client + ')' : '고객사') + ' 답장이 왔어요 → ' + SITE + '/mail/';
   return { ok: true, id: id };
 }
