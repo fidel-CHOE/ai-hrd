@@ -20,6 +20,7 @@
     { t: '배움결 · 고객사 소개', h: '/clients/' },
     { sep: '내 계정', who: 'in' },
     { t: '비밀번호 바꾸기', act: 'pw', who: 'real' },
+    { t: '🔔 새 메일 알림', act: 'noti', who: 'learner' },
     { t: '나가기 (로그아웃)', act: 'logout', who: 'in' },
     { t: '로그인', act: 'login', who: 'out' },
     { sep: '운영진 · 강사', who: 'staff' },
@@ -63,7 +64,16 @@
 .bg-test label{display:flex;gap:6px;align-items:center;font-weight:600}
 .bg-test select{font:inherit;font-size:13.5px;padding:3px 6px;border:1px solid #d9c36a;border-radius:6px;background:#fff;color:#2b2300}
 .bg-test button{font:inherit;font-size:13px;font-weight:600;border:1px solid #d9c36a;border-radius:7px;padding:3px 10px;cursor:pointer;background:#fff;color:#4a3b00}
-.bg-test .m{font-size:13px;opacity:.85}`;
+.bg-test .m{font-size:13px;opacity:.85}
+.bg-n{display:inline-block;min-width:18px;box-sizing:border-box;text-align:center;background:#F96167;color:#fff;border-radius:10px;font-size:12px;font-weight:700;line-height:18px;padding:0 5px}
+.bg-n[hidden]{display:none}
+.bg-toast{position:fixed;right:18px;bottom:18px;z-index:45;width:min(340px,calc(100vw - 36px));box-sizing:border-box;background:light-dark(#fff,#1b1f38);color:light-dark(#1f2233,#e8e9f2);border:1px solid light-dark(#e3e6ee,#2c3152);border-left:5px solid #F96167;border-radius:12px;padding:13px 14px 12px;box-shadow:0 12px 40px #0004;font-family:Pretendard,"맑은 고딕",sans-serif;font-size:14.5px;line-height:1.5}
+.bg-toast b{display:block;padding-right:26px}
+.bg-toast .l{display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:light-dark(#5a5f73,#a9adc4);font-size:14px}
+.bg-toast .cl{position:absolute;top:6px;right:8px;background:transparent;border:0;color:inherit;font-size:20px;cursor:pointer;padding:2px 8px}
+.bg-toast .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.bg-toast .row button{font:inherit;font-size:13.5px;font-weight:600;border:0;border-radius:8px;padding:6px 13px;cursor:pointer;background:#1E2761;color:#fff}
+.bg-toast .row button.ghost{background:light-dark(#eef1fb,#232a4d);color:inherit}`;
 
   /* ---------- 저장 ---------- */
   const getLogin = () => {
@@ -304,12 +314,106 @@
     loginDialog({ forced: true, why: '이 페이지는 로그인한 사람만 볼 수 있어요. 이름이 ID이고, 처음이면 비밀번호를 정합니다.' });
   }
 
+  /* ---------- 새 메일 알림 (학습자) ----------
+   * 과정 사이트 탭이 열려 있는 동안 메일함을 확인해, 새 메일이 오면 오른쪽 아래 카드와 메뉴의 숫자로 알립니다.
+   * '알림 켜기'를 눌러 브라우저 알림을 허용하면 다른 창·탭을 보고 있을 때 윈도우 알림도 띄웁니다. 탭을 모두 닫으면 알리지 못합니다.
+   * 탭이 여러 개여도 서버 확인은 한 탭만 하고(MP), 결과는 localStorage(MS)로 나눕니다. */
+  const MS = 'bg-mail-state', MP = 'bg-mail-poll', MASK = 'bg-mail-ask';
+  const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const onMail = () => /^\/mail\//.test(location.pathname);
+  const isLearner = () => { const L = getLogin(); return L && L.kind === 'learner' ? L : null; };
+  let mailTimer = 0, mailOff = false;
+
+  /** 수업 시간(08~19시)에는 1분, 그 밖에는 5분마다 */
+  const mailGap = () => { const h = new Date(Date.now() + 9 * 3600e3).getUTCHours(); return h >= 8 && h < 19 ? 60e3 : 300e3; };
+  /** 메일함 응답을 받아 새 메일을 가려냅니다. 메일함 페이지는 자기가 받은 응답을 그대로 넘깁니다. */
+  function mailFeed(r) {
+    const L = isLearner(); if (!L || !r || !r.ok) return;
+    localStorage.setItem(MP, JSON.stringify(Date.now()));
+    const all = [].concat(r.mails || [], r.inboxX || [], r.roleBox || []);
+    const old = lsGet(MS), known = old && old.name === L.name ? old.known : [];
+    const un = all.filter(m => !m.read).map(m => ({ id: m.id, from: m.from || '', subject: m.subject || '' }));
+    const fresh = un.filter(m => known.indexOf(m.id) < 0);
+    const st = { name: L.name, unread: un, known: Array.from(new Set(known.concat(all.map(m => m.id)))).slice(-500), fresh: fresh, at: Date.now() };
+    localStorage.setItem(MS, JSON.stringify(st));
+    mailShow(st);
+    if (fresh.length && (document.hidden || !document.hasFocus())) winNoti(fresh);
+  }
+  async function mailCheck(gap) {
+    const L = isLearner(); if (!L || mailOff) return;
+    if (Date.now() - (Number(lsGet(MP)) || 0) < gap) return;
+    localStorage.setItem(MP, JSON.stringify(Date.now()));
+    const td = testDate();
+    const r = await post(Object.assign({ action: 'mail', token: L.token }, td ? { asDate: td } : {})).catch(() => null);
+    if (r && !r.ok) { if (r.relogin || /알 수 없는 요청/.test(r.error || '')) mailOff = true; return; }
+    const now = isLearner(); if (now && now.name === L.name) mailFeed(r);
+  }
+  const mailTitle = list => list.length === 1 ? '📩 새 메일이 왔어요' : `📩 새 메일 ${list.length}통이 왔어요`;
+  const mailLine = m => (m.from ? m.from + ' · ' : '') + m.subject;
+  function openMail() {
+    /* 메일함에서 글을 쓰는 중일 수 있으니 그 페이지는 새로 열지 않고 목록만 새로 받습니다 */
+    if (onMail()) window.dispatchEvent(new CustomEvent('bg-mail-refresh')); else location.href = '/mail/';
+  }
+  function mailShow(st) {
+    const L = isLearner(), n = L && st && st.name === L.name ? st.unread.length : 0;
+    document.querySelectorAll('.bg-burger .bg-n').forEach(b => { b.hidden = !n; b.textContent = n; b.title = '안 읽은 메일 ' + n + '통'; });
+    const card = document.querySelector('.bg-toast[data-mail]');
+    if (card && (!n || !st.unread.some(m => card.dataset.mail.split(' ').indexOf(m.id) >= 0))) card.remove();
+    if (!n || !st.fresh.length) return;
+    toast(mailTitle(st.fresh), st.fresh.slice(0, 3).map(mailLine), [[onMail() ? '목록에서 보기' : '메일함 열기', openMail]], st.fresh.map(m => m.id).join(' '));
+    askNoti();
+  }
+  function toast(title, lines, buttons, mailIds) {
+    document.querySelectorAll('.bg-toast').forEach(x => x.remove());
+    const t = document.createElement('div'); t.className = 'bg-toast'; t.setAttribute('role', 'status');
+    if (mailIds) t.dataset.mail = mailIds;
+    t.innerHTML = `<button type="button" class="cl" aria-label="닫기">×</button><b>${esc(title)}</b>${lines.map(l => `<span class="l">${esc(l)}</span>`).join('')}<div class="row"></div>`;
+    t.querySelector('.cl').onclick = () => t.remove();
+    buttons.forEach(([label, fn], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (i) b.className = 'ghost'; b.onclick = () => { t.remove(); fn(); }; t.querySelector('.row').appendChild(b); });
+    document.body.appendChild(t); return t;
+  }
+  function winNoti(list) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+      const n = new Notification(mailTitle(list), { body: list.slice(0, 3).map(mailLine).join('\n'), tag: 'bg-mail', renotify: true });
+      n.onclick = () => { window.focus(); n.close(); openMail(); };
+    } catch (e) { /* 휴대폰 크롬처럼 지원하지 않는 곳에서는 카드로만 알립니다 */ }
+  }
+  /** 새 메일 카드 안에서 한 번만 묻습니다. 그 뒤에는 메뉴의 '새 메일 알림'에서 켭니다. */
+  function askNoti() {
+    if (!('Notification' in window) || Notification.permission !== 'default' || localStorage.getItem(MASK)) return;
+    const row = document.querySelector('.bg-toast[data-mail] .row'); if (!row) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = '🔔 다른 창에서도 알림 받기';
+    b.onclick = notiOn; row.appendChild(b);
+  }
+  async function notiOn() {
+    const say = (h, p) => { const { m, q } = modal(`<h3>${h}</h3><p>${p}</p><div class="row"><button data-k="ok">확인</button></div>`); q('ok').onclick = () => m.remove(); q('ok').focus(); };
+    if (!('Notification' in window)) return say('이 브라우저는 알림을 지원하지 않아요', '사이트를 보고 있을 때는 오른쪽 아래 카드로 알려 드려요.');
+    const p = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+    localStorage.setItem(MASK, '1');
+    if (p === 'granted') {
+      try { new Notification('🔔 알림이 켜졌어요', { body: '새 메일이 오면 이렇게 알려 드려요.', tag: 'bg-mail' }); } catch (e) {}
+      return say('🔔 알림이 켜졌어요', '방금 화면 오른쪽 아래에 시험 알림을 보냈어요. 안 보이면 윈도우의 방해 금지(집중 지원)와 설정 › 시스템 › 알림에서 브라우저가 켜져 있는지 봐 주세요. 과정 사이트 탭을 하나는 열어 두어야 알림이 와요.');
+    }
+    say('알림이 꺼져 있어요', '주소창 왼쪽의 사이트 정보 아이콘을 눌러 <b>알림</b>을 <b>허용</b>으로 바꾸고 새로 고쳐 주세요. 꺼져 있어도 사이트 안 오른쪽 아래 카드로는 알려 드려요.');
+  }
+  function mailWatch() {
+    if (mailTimer) return;
+    const st = lsGet(MS); if (st) mailShow(Object.assign({}, st, { fresh: [] }));
+    window.addEventListener('storage', e => { if (e.key === MS && e.newValue) { const v = lsGet(MS); if (v) mailShow(v); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) mailCheck(30e3); });
+    window.addEventListener('bg-login', () => { mailOff = false; mailShow(lsGet(MS) || { unread: [], fresh: [] }); localStorage.removeItem(MP); });
+    setTimeout(() => mailCheck(30e3), 3000 + Math.random() * 3000);   // 페이지 자료를 먼저 받고 나서
+    mailTimer = setInterval(() => mailCheck(mailGap()), 15e3);
+  }
+
   /* ---------- 햄버거 메뉴 ---------- */
   function menu() {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    setTimeout(mailWatch, 0);
     const top = document.querySelector('.top'); if (!top) return;
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bg-burger'; btn.setAttribute('aria-label', '메뉴');
-    btn.innerHTML = '<i></i>메뉴'; top.appendChild(btn);
+    btn.innerHTML = '<i></i>메뉴<span class="bg-n" hidden></span>'; top.appendChild(btn);
     const scrim = document.createElement('div'); scrim.className = 'bg-scrim';
     const panel = document.createElement('nav'); panel.className = 'bg-panel';
     document.body.appendChild(scrim); document.body.appendChild(panel);
@@ -331,7 +435,7 @@
       panel.querySelector('.x').onclick = close;
       panel.querySelectorAll('a').forEach(a => a.addEventListener('click', close));
       const act = (n, f) => { const b = panel.querySelector(`[data-act="${n}"]`); if (b) b.onclick = () => { close(); f(); }; };
-      act('pw', pwDialog); act('logout', logout); act('login', () => loginDialog());
+      act('pw', pwDialog); act('noti', notiOn); act('logout', logout); act('login', () => loginDialog());
     };
     btn.onclick = () => { draw(); panel.classList.add('on'); scrim.classList.add('on'); };
     scrim.onclick = close;
@@ -341,5 +445,5 @@
   }
 
   window.BG = { AUTH, post, getLogin, setLogin, loginDialog, pwDialog, require, expired, logout, meLine, menu, esc,
-    demoWho, demoMembers, CLIENTS, testDate };
+    demoWho, demoMembers, CLIENTS, testDate, mailFeed };
 })();

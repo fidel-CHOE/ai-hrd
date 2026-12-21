@@ -179,6 +179,7 @@ async function start() {
   return L.kind === 'learner' ? inbox() : staff();
 }
 window.addEventListener('bg-login', start);
+window.addEventListener('bg-mail-refresh', () => { if (S.r) inbox(true); });
 
 /* ---------- 학습자: 받은편지함 · 보낸편지함 · 역할 메일함 · 새 메일 ---------- */
 const stamp = m => m.x ? new Date(m.at).getTime() : at(m.date, m.time);
@@ -195,6 +196,7 @@ async function inbox(keep) {
   const r = await call({ action: 'mail' });
   if (!r.ok) { $('out').innerHTML = `<div class="msg err">${esc(r.error)}</div>`; return; }
   S.r = r; S.folder = S.folder || 'in';
+  if (API && !S.demoNote) BG.mailFeed(r);
   if (!folders().some(f => f[0] === S.folder)) S.folder = 'in';
   if (keep && (S.compose || S.replying)) { drawFolders(); drawList(); return; }   // 쓰는 중이면 목록만 새로
   const fl = folders();
@@ -296,6 +298,7 @@ async function open(id) {
   const m = findMail(id);
   if (m && !m.read && S.folder !== 'sent') {
     m.read = new Date().toISOString();
+    if (API && !S.demoNote) BG.mailFeed(S.r);
     drawFolders(); drawList();
     const n = folders().reduce((s, f) => s + (f[0] === 'sent' ? 0 : f[2].filter(x => !x.read).length), 0);
     document.title = (n ? `(${n}) ` : '') + '배움결 메일함';
