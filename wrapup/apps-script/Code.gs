@@ -1258,9 +1258,10 @@ function mailDelete_(b) {
   return { ok: true };
 }
 
-/* ---------- 메일 보내기 · 고객사 역할 답장 (D3 안내문 고객 검토 등) ---------- */
+/* ---------- 메일 보내기 · 고객사 역할 답장 (일반용: D3 안내문 고객 검토, 고객사 질문·보고 등 언제든) ---------- */
 /* 학습자는 자기 팀 고객사 인물(역할) 4명에게 메일을 보냅니다. 그 역할 카드를 가진 학습자('역할' 탭 H열)의 '역할 메일함'에 도착하고,
- * 그 학습자가 그 인물로 답장(판정 · 이유 · 바꾸고 싶은 문장)을 씁니다. 맡은 학습자가 비었거나 결석이면 강사 화면에서 대신 답합니다.
+ * 그 학습자가 그 인물로 답장합니다. 검토 요청이면 판정 · 이유 · 바꾸고 싶은 문장을 붙이고, 아니면 일반 답장만 씁니다.
+ * 다른 과정·차수에서 쓸 때는 '역할' 탭의 인물·위탁 팀·카드 가진 학습자만 바꾸면 됩니다. 맡은 학습자가 비었거나 결석이면 강사 화면에서 대신 답합니다.
  * 받을 인물 추천 = 자리 하나 밀기: 내가 가진 역할 카드 번호가 k면 내 고객사의 k+1번 인물(4번 다음은 1번). */
 
 function rolesHead_() {
@@ -1339,8 +1340,10 @@ function mailReply_(b) {
   const role = roles_().find(r => r.code === orig.toRole);
   if (!s && !(role && sameName_(role.holder, a.name))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 답장할 수 있습니다.' };
   const r = b.reply || {};
-  if (VERDICTS.indexOf(r.verdict) < 0) return { ok: false, error: '판정(보낼 수 있다 / 고쳐서 보내자 / 못 보낸다)을 골라 주세요.' };
-  if (!String(r.reason || '').trim()) return { ok: false, error: '이유를 써 주세요.' };
+  r.verdict = String(r.verdict || '');
+  if (r.verdict && VERDICTS.indexOf(r.verdict) < 0) return { ok: false, error: '판정을 다시 골라 주세요.' };
+  if (r.verdict && !String(r.reason || '').trim()) return { ok: false, error: '판정을 고르면 이유도 써 주세요.' };
+  if (!r.verdict && !String(r.body || '').trim()) return { ok: false, error: '답장 내용을 써 주세요.' };
   rolesHead_();
   const id = newId_('X'), subj = /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject;
   sheet_(SH.MAILX).appendRow([id, orig.thread, new Date(), '답장', s ? '(강사) ' + s.name : a.name, orig.toRole, orig.fromName, '', subj.slice(0, 200),

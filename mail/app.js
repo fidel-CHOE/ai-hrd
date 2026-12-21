@@ -146,8 +146,9 @@ function demo(b) {
     const role = demoRoles().find(r => r.code === orig.toRole), staffer = L.kind !== 'learner';
     if (!staffer && !(role && sameName(role.holder, L.name))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 답장할 수 있습니다.' };
     const r = b.reply || {};
-    if (VERDICTS.indexOf(r.verdict) < 0) return { ok: false, error: '판정(보낼 수 있다 / 고쳐서 보내자 / 못 보낸다)을 골라 주세요.' };
-    if (!String(r.reason || '').trim()) return { ok: false, error: '이유를 써 주세요.' };
+    if (r.verdict && VERDICTS.indexOf(r.verdict) < 0) return { ok: false, error: '판정을 다시 골라 주세요.' };
+    if (r.verdict && !String(r.reason || '').trim()) return { ok: false, error: '판정을 고르면 이유도 써 주세요.' };
+    if (!r.verdict && !String(r.body || '').trim()) return { ok: false, error: '답장 내용을 써 주세요.' };
     const id = nid(); db.x.push({ id, thread: orig.thread, at: new Date().toISOString(), kind: '답장', fromName: staffer ? '(강사) ' + L.name : L.name, fromRole: orig.toRole, toName: orig.fromName, toRole: '',
       subject: /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject, body: r.body || '', verdict: r.verdict, reason: r.reason, change: r.change || '', files: [], team: orig.team });
     put(); return { ok: true, id };
@@ -255,12 +256,13 @@ function xReaderHtml(m) {
   if (files.length) h += `<div class="files">${files.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">📎 <b>${esc(f.title)}</b></a>`).join('')}</div>`;
   if (m.kind === '보냄' && !isRole) {   // 내가 보낸 메일: 받은 답장 보여 주기
     const reps = (S.r.inboxX || []).filter(x => x.thread === m.thread);
-    h += `<div class="thread"><b>답장 ${reps.length}통</b>${reps.length ? reps.sort(byNew).map(x => `<button class="ghost small" data-go="${esc(x.id)}">${esc(x.verdict)} · ${esc(x.from)} · ${esc(timeLabel(x))}</button>`).join(' ') : ' <span class="sub">아직 답장이 없어요.</span>'}</div>`;
+    h += `<div class="thread"><b>답장 ${reps.length}통</b>${reps.length ? reps.sort(byNew).map(x => `<button class="ghost small" data-go="${esc(x.id)}">${esc(x.verdict || '답장')} · ${esc(x.from)} · ${esc(timeLabel(x))}</button>`).join(' ') : ' <span class="sub">아직 답장이 없어요.</span>'}</div>`;
   }
-  if (m.kind === '답장' && !inSent) h += `<div class="actions"><button data-again>고쳐서 다시 보내기</button><span class="sub">같은 분에게, 고친 안내문을 다시 보냅니다.</span></div>`;
+  if (m.kind === '답장' && !inSent) h += m.verdict ? `<div class="actions"><button data-again>고쳐서 다시 보내기</button><span class="sub">같은 분에게, 고친 글을 다시 보냅니다.</span></div>`
+    : `<div class="actions"><button data-again>↩ 답장하기</button><span class="sub">같은 분에게 이어서 보냅니다.</span></div>`;
   if (isRole) {
     const reps = m.replies || [];
-    if (reps.length) h += `<div class="thread"><b>내가 보낸 답장</b>${reps.map(x => reviewHtml(x) + (x.body ? `<div class="body">${renderBody(x.body)}</div>` : '')).join('')}</div>`;
+    if (reps.length) h += `<div class="thread"><b>내가 보낸 답장</b>${reps.map(x => (x.verdict ? reviewHtml(x) : '') + (x.body ? `<div class="body">${renderBody(x.body)}</div>` : '')).join('')}</div>`;
     h += `<div class="actions"><button data-reply>${reps.length ? '한 번 더 답장하기' : '↩ 답장하기'}</button><span class="sub">${esc(m.to.replace(/ <.*$/, ''))}(으)로 답합니다.</span></div><div id="replyBox"></div>`;
   }
   return h;
@@ -280,7 +282,8 @@ function drawReader() {
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.folder = 'in'; drawFolders(); drawList(); open(b.dataset.go); });
   if (q('[data-again]')) q('[data-again]').onclick = () => {
     const orig = threadOf(m.thread).filter(x => x.kind === '보냄').sort(byNew)[0] || {};
-    compose({ toRole: m.fromRole, thread: m.thread, subject: orig.subject ? orig.subject.replace(/^(\[수정\]\s*)?/, '[수정] ') : m.subject, body: orig.body || '' });
+    if (m.verdict) compose({ toRole: m.fromRole, thread: m.thread, kind: 'review', subject: orig.subject ? orig.subject.replace(/^(\[수정\]\s*)?/, '[수정] ') : m.subject, body: orig.body || '' });
+    else compose({ toRole: m.fromRole, thread: m.thread, kind: 'plain', subject: /^RE:/i.test(m.subject) ? m.subject : 'RE: ' + m.subject, body: '' });
   };
   if (q('[data-reply]')) q('[data-reply]').onclick = () => replyForm(m);
 }
@@ -303,7 +306,7 @@ async function open(id) {
 /* 새 메일: 우리 팀 고객사 인물 4명 중 한 명에게. 추천 = 자리 하나 밀기 */
 function compose(init) {
   const cr = S.r.clientRoles || { list: [], suggest: '' };
-  S.compose = Object.assign({ toRole: cr.suggest, thread: '', subject: '[검토 요청] 사전 안내문', body: '', files: '' }, init);
+  S.compose = Object.assign({ toRole: cr.suggest, thread: '', kind: init.thread ? 'review' : 'review', subject: '', body: '', files: '' }, init);
   S.sel = ''; S.replying = null;
   if (window.innerWidth <= 760) { $('mbox').classList.add('open'); window.scrollTo(0, 0); }
   drawCompose();
@@ -311,13 +314,20 @@ function compose(init) {
 function drawCompose() {
   const c = S.compose, cr = S.r.clientRoles || { list: [], suggest: '' }, el = $('reader');
   if (!cr.list.length) { el.innerHTML = '<div class="rempty">우리 팀 고객사 인물 정보가 아직 없어요. 강사에게 알려 주세요.</div>'; return; }
-  const tpl = r => `${r.person} ${r.title}님, 안녕하세요.\n㈜배움결 과정개발팀 ${S.r.me}입니다.\n\n이번 과정 참가자에게 보낼 사전 안내문입니다. ${S.r.client || '귀사'} 이름으로 나가는 글이라 보내기 전에 확인 부탁드립니다.\n\n---------- 사전 안내문 ----------\n(여기에 안내문 반영본을 붙여 넣으세요)\n\n${S.r.me} 드림`;
-  if (!c.body) c.body = tpl(cr.list.find(r => r.code === c.toRole) || cr.list[0]);
+  const PH = '(여기에 안내문 반영본을 붙여 넣으세요)';
+  const tpl = (r, k) => k === 'review'
+    ? `${r.person} ${r.title}님, 안녕하세요.\n㈜배움결 과정개발팀 ${S.r.me}입니다.\n\n이번 과정 참가자에게 보낼 사전 안내문입니다. ${S.r.client || '귀사'} 이름으로 나가는 글이라 보내기 전에 확인 부탁드립니다.\n\n---------- 사전 안내문 ----------\n${PH}\n\n${S.r.me} 드림`
+    : `${r.person} ${r.title}님, 안녕하세요.\n㈜배움결 과정개발팀 ${S.r.me}입니다.\n\n\n\n${S.r.me} 드림`;
+  const curRole = () => cr.list.find(r => r.code === c.toRole) || cr.list[0];
+  if (!c.subject) c.subject = c.kind === 'review' ? '[검토 요청] 사전 안내문' : '';
+  if (!c.body) c.body = tpl(curRole(), c.kind);
   el.innerHTML = `<button class="ghost small back" data-back>← 목록</button><h1>${c.thread ? '고친 안내문 다시 보내기' : '새 메일'}</h1>
     <label>받는 사람 <small>우리 팀 고객사 인물 · ★ = 오늘 짝(자리 하나 밀기)</small></label>
     <select id="c-to">${cr.list.map(r => `<option value="${esc(r.code)}" ${r.code === c.toRole ? 'selected' : ''}>${r.code === cr.suggest ? '★ ' : ''}${esc(r.person)} ${esc(r.title)} · ${esc(r.client)} &lt;${esc(r.addr)}&gt;</option>`).join('')}</select>
+    <label>메일 종류 <small>검토 요청이면 받는 분이 판정(보낼 수 있다/고쳐서 보내자/못 보낸다)을 붙여 답합니다</small></label>
+    <div class="checks"><label><input type="radio" name="ck" value="review" ${c.kind === 'review' ? 'checked' : ''}>검토 요청</label><label><input type="radio" name="ck" value="plain" ${c.kind !== 'review' ? 'checked' : ''}>일반 메일 (질문·보고·회신)</label></div>
     <label>제목</label><input id="c-subject" value="${esc(c.subject)}">
-    <label>본문 <small>안내문은 워크북 6-2 반영본을 그대로 붙여 넣습니다</small></label><textarea id="c-body" rows="18">${esc(c.body)}</textarea>
+    <label>본문 <small>${c.kind === 'review' ? '검토받을 글(예: 워크북 6-2 안내문 반영본)을 그대로 붙여 넣습니다' : '받는 분이 이 메일만 읽고 답할 수 있게 씁니다'}</small></label><textarea id="c-body" rows="18">${esc(c.body)}</textarea>
     <label>첨부 링크 <small>(선택) 홍보물·안내문 파일이 드라이브에 있으면 "제목 | https://..."</small></label><input id="c-files" value="${esc(c.files)}">
     <div class="actions"><button id="c-send">보내기</button><button class="ghost" id="c-cancel">취소</button><span class="sub" id="c-msg"></span></div>`;
   const v = id => $(id).value;
@@ -325,9 +335,14 @@ function drawCompose() {
   ['c-subject', 'c-body', 'c-files'].forEach(id => $(id).addEventListener('input', keep));
   $('c-to').onchange = () => { const before = c.body, prev = cr.list.find(r => r.code === c.toRole), next = cr.list.find(r => r.code === v('c-to'));
     keep(); if (prev && next && before.startsWith(prev.person + ' ' + prev.title + '님')) { c.body = before.replace(prev.person + ' ' + prev.title + '님', next.person + ' ' + next.title + '님'); $('c-body').value = c.body; } };
+  el.querySelectorAll('[name=ck]').forEach(x => x.onchange = () => {
+    keep(); const before = c.kind; c.kind = x.value;
+    if (c.body === tpl(curRole(), before)) c.body = tpl(curRole(), c.kind);
+    if (before === 'review' && c.subject === '[검토 요청] 사전 안내문') c.subject = ''; else if (c.kind === 'review' && !c.subject) c.subject = '[검토 요청] 사전 안내문';
+    drawCompose(); });
   el.querySelector('[data-back]').onclick = $('c-cancel').onclick = () => { S.compose = null; $('mbox').classList.remove('open'); drawReader(); };
   $('c-send').onclick = async () => {
-    keep(); if (/여기에 안내문 반영본을 붙여 넣으세요/.test(c.body)) { $('c-msg').textContent = '안내문을 붙여 넣어 주세요.'; return; }
+    keep(); if (c.body.indexOf(PH) >= 0) { $('c-msg').textContent = '검토받을 글(안내문)을 붙여 넣어 주세요.'; return; }
     const b = $('c-send'); b.disabled = true; $('c-msg').textContent = '보내는 중…';
     const r = await call({ action: 'mailSend', mail: { toRole: c.toRole, thread: c.thread, subject: c.subject, body: c.body, files: c.files } }).catch(e => ({ ok: false, error: String(e) }));
     b.disabled = false;
@@ -338,13 +353,14 @@ function drawCompose() {
 /* 역할 답장: 판정 · 이유 · 바꾸고 싶은 문장(= 워크북 7-1 검토 카드) + 하고 싶은 말 */
 function replyForm(m) {
   S.replying = m.id;
-  const box = $('replyBox');
+  const box = $('replyBox'), isReview = /검토/.test(m.subject || '');
   box.innerHTML = `<div class="pv" style="margin-top:12px"><b>↩ ${esc(m.to.replace(/ <.*$/, ''))}(으)로 답장</b>
-    <label>판정</label><div class="checks">${VERDICTS.map((x, i) => `<label><input type="radio" name="vd" value="${esc(x)}">${esc(x)}</label>`).join('')}</div>
-    <label>이유 <small>이 인물이라면 왜 그렇게 판단할까요?</small></label><textarea id="r-reason" rows="4" style="min-height:0"></textarea>
-    <label>꼭 바꾸고 싶은 문장 하나 <small>원문 → 바꾼 문장</small></label><textarea id="r-change" rows="3" style="min-height:0"></textarea>
-    <label>하고 싶은 말 <small>(선택) 이 인물의 말투로 쓰는 메일 본문</small></label><textarea id="r-body" rows="4" style="min-height:0"></textarea>
+    <label>판정 <small>${isReview ? '검토 요청 메일입니다' : '검토가 아니면 "판정 없음"'}</small></label><div class="checks">${VERDICTS.map(x => `<label><input type="radio" name="vd" value="${esc(x)}">${esc(x)}</label>`).join('')}<label><input type="radio" name="vd" value="" ${isReview ? '' : 'checked'}>판정 없음 (일반 답장)</label></div>
+    <div id="r-rv" ${isReview ? '' : 'hidden'}><label>이유 <small>이 인물이라면 왜 그렇게 판단할까요?</small></label><textarea id="r-reason" rows="4" style="min-height:0"></textarea>
+    <label>꼭 바꾸고 싶은 문장 하나 <small>원문 → 바꾼 문장</small></label><textarea id="r-change" rows="3" style="min-height:0"></textarea></div>
+    <label>${isReview ? '하고 싶은 말 <small>(선택) 이 인물의 말투로 쓰는 메일 본문</small>' : '답장 <small>이 인물의 말투로</small>'}</label><textarea id="r-body" rows="${isReview ? 4 : 7}" style="min-height:0"></textarea>
     <div class="actions"><button id="r-send">답장 보내기</button><button class="ghost" id="r-cancel">취소</button><span class="sub" id="r-msg"></span></div></div>`;
+  box.querySelectorAll('[name=vd]').forEach(x => x.onchange = () => { $('r-rv').hidden = !box.querySelector('[name=vd]:checked').value; });
   box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('r-cancel').onclick = () => { S.replying = null; box.innerHTML = ''; };
   $('r-send').onclick = async () => {
@@ -473,7 +489,7 @@ function xmails() {
   h += sends.length ? `<div class="scroll"><table><tr><th>보낸 때</th><th>팀</th><th>보낸 사람</th><th>받는 인물</th><th>역할 카드</th><th>답장</th><th></th></tr>` + sends.map(x => {
     const r = rmap[x.toRole] || {}, rp = reps(x.thread).filter(y => stamp(y) > stamp(x)), last = rp[rp.length - 1];
     return `<tr><td style="white-space:nowrap">${md(x.date)} ${esc(x.time)}</td><td>${esc(x.team)}</td><td>${esc(x.fromName || x.from)}</td><td>${esc((r.person || '') + ' ' + (r.title || ''))}</td>
-      <td>${r.holder ? esc(r.holder) : '<span class="state">맡은 사람 없음</span>'}</td><td>${last ? `<span class="vd v${VERDICTS.indexOf(last.verdict)}">${esc(last.verdict)}</span> <small class="sub">${esc(last.writer)}</small>` : '<span class="state">대기</span>'}</td>
+      <td>${r.holder ? esc(r.holder) : '<span class="state">맡은 사람 없음</span>'}</td><td>${last ? `<span class="vd v${VERDICTS.indexOf(last.verdict)}">${esc(last.verdict || '답장함')}</span> <small class="sub">${esc(last.writer)}</small>` : '<span class="state">대기</span>'}</td>
       <td><button class="ghost small" data-xt="${esc(x.id)}">보기 · 대신 답장</button></td></tr>`; }).join('') + '</table></div>' : '<div class="box empty">아직 학습자가 보낸 메일이 없습니다.</div>';
   const miss = roles.filter(r => !r.holder);
   h += `<h2>역할 카드 배정 <small class="sub" style="font-size:14px;font-weight:400">시트 '역할' 탭 H열 · ★ 받는 사람 추천은 "내 카드 번호 + 1"</small></h2>
