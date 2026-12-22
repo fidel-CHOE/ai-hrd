@@ -52,7 +52,7 @@ const H = {
   MAIL: ['번호', '날짜', '시각(HH:mm)', '받는 사람(전체·팀·이름, 쉼표)', '보낸 사람', '보낸 주소', '참조', '제목', '본문', '첨부(줄마다 제목 | 링크)', '강사 메모(학습자 안 봄)', '마지막 수정'],
   MAILREAD: ['키', '번호', '이름', '팀', '처음 연 시각'],
   ROLES: ['역할번호', '인물', '직함', '고객사', '위탁 팀(이 고객사 일을 맡은 팀)', '역할 맡은 팀', '주소(가상)', '역할 카드 가진 학습자(이름, 명단과 같게)'],
-  MAILX: ['번호', '스레드', '보낸시각', '종류(보냄/답장)', '쓴 사람(학습자 이름)', '보낸 역할', '받는 학습자', '받는 역할', '제목', '본문', '판정', '이유', '바꾸고 싶은 문장', '첨부', '팀(위탁 팀)']
+  MAILX: ['번호', '스레드', '보낸시각', '종류(보냄/답장)', '쓴 사람(학습자 이름)', '보낸 역할', '받는 학습자', '받는 역할', '제목', '본문', '판정', '이유', '바꾸고 싶은 문장', '첨부', '팀(위탁 팀)', '시험(테스트 계정 = Y)']
 };
 /** 주차별 상호평가: 그 주 마지막 수업일. 12/28~31 주(수업 이틀)는 1/8에 합칩니다. 설정 PEER_DATES로 바꿀 수 있습니다 */
 const PEER_DEFAULT = ['2026-12-24', '2027-01-08', '2027-01-15', '2027-01-22'];
@@ -143,7 +143,7 @@ function setup() {
     ['MATERIALS_FOLDER_ID', '', '학습자 자료 드라이브 폴더 ID(주소의 folders/ 뒤). 과정 홈 Admin의 자료 넣기 창에서 이 폴더를 둘러봅니다'],
     ['PEER_DATES', '', '(선택) 상호평가 여는 날, 쉼표로(예: 2026-12-24,2027-01-08). 비우면 12/24·1/8·1/15·1/22'],
     ['PEER_OPEN_TIME', '17:50', '상호평가가 열리는 시각(그날 저녁 랩업이 끝나는 때)'],
-    ['TEST_NAME', '테스트', '테스트 계정 이름. 학습자와 같은 화면을 보고, 날짜·팀을 바꿔 볼 수 있습니다'],
+    ['TEST_NAME', '테스트', '테스트 계정 이름. 학습자와 같은 화면을 보고, 날짜·학습자를 바꿔 볼 수 있습니다'],
     ['TEST_PW', '', '테스트 계정 비밀번호(4자 이상). 비우면 테스트 계정이 꺼집니다'],
     ['PICKER_CLIENT_ID', '', '(선택) 구글 드라이브 고르기 창: OAuth 클라이언트 ID (README 참고)'],
     ['PICKER_API_KEY', '', '(선택) 구글 드라이브 고르기 창: API 키'],
@@ -293,7 +293,7 @@ function doGet(e) {
 
 /** 시트에 쓰지 않는 요청. 줄을 서지 않고 동시에 처리합니다. 시트에 쓰는 기능은 여기에 넣지 마세요. */
 const READ_ACTIONS = ['me', 'team', 'staff', 'admin', 'hub', 'hubAdmin', 'driveList', 'driveInfo', 'subs',
-  'growth', 'growthAll', 'peer', 'peerAll', 'mail', 'mailAll'];
+  'growth', 'growthAll', 'peer', 'peerAll', 'mail', 'mailAll', 'testPeople'];
 /** 쓰지만 전체 줄을 서지 않는 요청: login은 자기 행의 칸만 고치고, submit은 폴더를 만들 때만 스스로 잠급니다. */
 const NO_LOCK_ACTIONS = READ_ACTIONS.concat(['login', 'submit']);
 const BUSY = '지금 저장이 몰려 있어요. 잠시 뒤에 다시 눌러 주세요.';
@@ -316,7 +316,7 @@ function doPost(e) {
       staff: staffData_, admin: staffData_, commentAdd: commentAdd_, commentEdit: commentEdit_, commentDelete: commentDelete_,
       hubAdmin: hubAdmin_, materialSave: materialSave_, materialDelete: materialDelete_, resetPw: resetPw_,
       driveList: driveList_, driveInfo: driveInfo_, driveShare: driveShare_,
-      hub: hubData_, testSet: testSet_, testClear: testClear_,
+      hub: hubData_, testSet: testSet_, testPeople: testPeople_, testClear: testClear_,
       subs: subsData_, submit: submit_, subDelete: subDelete_, subsAll: subsAll_,
       growth: growth_, growthSave: growthSave_, growthAll: growthAll_,
       peer: peer_, peerSave: peerSave_, peerAll: peerAll_, peerReview: peerReview_,
@@ -436,7 +436,7 @@ function setHash_(acct, hash) { if (acct.sheet) sheet_(acct.sheet).getRange(acct
 
 function token_(a) {
   const exp = Date.now() + TOKEN_DAYS * 864e5;
-  const body = Utilities.base64EncodeWebSafe(JSON.stringify({ n: a.name, k: a.kind, e: exp }), Utilities.Charset.UTF_8);
+  const body = Utilities.base64EncodeWebSafe(JSON.stringify(Object.assign({ n: a.name, k: a.kind, e: exp }, a.as ? { s: a.as } : {})), Utilities.Charset.UTF_8);
   return body + '.' + hex_(secret_() + '|' + body + '|' + a.hash).slice(0, 40);
 }
 /** 토큰 → 계정. 비밀번호를 바꾸거나 초기화하면 예전 토큰은 쓸 수 없습니다. */
@@ -450,7 +450,8 @@ function who_(token) {
   if (!p || !p.n || Number(p.e) < Date.now()) return null;
   const a = accounts_().find(x => x.name === p.n && x.kind === p.k);
   if (!a || !a.hash) return null;
-  return hex_(secret_() + '|' + body + '|' + a.hash).slice(0, 40) === sig ? a : null;
+  if (hex_(secret_() + '|' + body + '|' + a.hash).slice(0, 40) !== sig) return null;
+  return a.test && p.s ? testAs_(a, p.s) : a;
 }
 function profile_(a) {
   const out = { ok: true, name: a.name, kind: a.kind, role: a.role };
@@ -459,6 +460,7 @@ function profile_(a) {
     out.team = a.team; out.client = t.client || ''; out.teamCode = t.code || '';
   }
   if (a.test) out.test = true;
+  if (a.as) out.as = a.as;
   return out;
 }
 function validPw_(pw) {
@@ -589,10 +591,31 @@ function testOnly_(b) {
   const a = who_(b.token);
   return a && a.test ? a : null;
 }
-/** 테스트 계정의 팀을 바꿉니다. 바뀐 팀코드로 Gate · 모의 신고도 그 팀으로 열립니다. */
+/** 테스트 계정이 고른 학습자. 고른 사람은 토큰에 들어 있어 브라우저마다 다르게 볼 수 있습니다. 이름은 '테스트' 그대로이고 메일함만 그 사람으로 봅니다. */
+function testAs_(a, name) {
+  const m = accounts_().find(x => x.kind === 'learner' && !x.test && x.name === String(name || '').trim());
+  if (m) { a.as = m.name; a.team = m.team; }
+  return a;
+}
+/** 노란 띠의 학습자 목록. 이름이 들어 있어 테스트 계정에만 줍니다. */
+function testPeople_(b) {
+  if (!testOnly_(b)) return { ok: false, error: '테스트 계정만 쓸 수 있습니다.' };
+  const rs = roles_();
+  return { ok: true, people: accounts_().filter(x => x.kind === 'learner' && !x.test).map(x => {
+    const r = rs.find(y => sameName_(y.holder, x.name));
+    return { name: x.name, team: x.team, role: r ? r.person + ' ' + r.title : '' };
+  }).sort((x, y) => x.team < y.team ? -1 : x.team > y.team ? 1 : 0) };
+}
+/** 테스트 계정의 학습자(name) 또는 팀(team)을 바꿉니다. 바뀐 팀코드로 Gate · 모의 신고도 그 팀으로 열립니다. */
 function testSet_(b) {
   const a = testOnly_(b);
   if (!a) return { ok: false, error: '테스트 계정만 쓸 수 있습니다.' };
+  delete a.as;
+  if (b.name) {
+    testAs_(a, b.name);
+    if (!a.as) return { ok: false, error: '명단에 없는 학습자입니다.' };
+    return Object.assign(profile_(a), { token: token_(a) });
+  }
   const t = teamOf_(String(b.team || ''));
   if (!t) return { ok: false, error: '팀을 찾지 못했습니다.' };
   PropertiesService.getScriptProperties().setProperty('TEST_TEAM', t.team);
@@ -613,6 +636,13 @@ function testClear_(b) {
       const hit = String(v[i][col]).trim() === a.name && (name !== SH.TEAMDAY || String(v[i][4]).trim() === a.name);
       if (hit) { s.deleteRow(i + 2); n++; }
     }
+  });
+  /* 시험 메일(시험 = Y)과 테스트 계정의 읽음 표시 */
+  [[SH.MAILX, v => String(v[15]) === 'Y'], [SH.MAILREAD, v => String(v[2]) === a.name || String(v[2]).indexOf(a.name + '>') === 0]].forEach(([name, hit]) => {
+    const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+    if (!s || s.getLastRow() < 2) return;
+    const v = s.getDataRange().getValues();
+    for (let i = v.length - 1; i >= 1; i--) if (hit(v[i])) { s.deleteRow(i + 1); if (name === SH.MAILX) n++; }
   });
   return { ok: true, removed: n };
 }
@@ -1210,31 +1240,33 @@ function mailReads_() {
 }
 function mailNow_(a, b) { const td = testDay_(a, b); return td ? kst_(td, '23:59') : Date.now(); }
 
+/** 메일함에서 쓰는 이름. 테스트 계정이 학습자를 골랐으면 그 사람으로 보되, 읽음 표시는 '테스트>이름'으로 따로 남깁니다. */
+function mailMe_(a) { return a.test && a.as ? { name: a.as, reader: a.name + '>' + a.as, test: true } : { name: a.name, reader: a.name, test: !!a.test }; }
 function mail_(b) {
   const L = learner_(b);
   if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
-  const now = mailNow_(L.me, b), me = L.me.name, team = L.team.team;
-  const read = {}; mailReads_().filter(x => x.name === me).forEach(x => { read[x.id] = x.at; });
+  const w = mailMe_(L.me), now = mailNow_(L.me, b), me = w.name, team = L.team.team;
+  const read = {}; mailReads_().filter(x => x.name === w.reader).forEach(x => { read[x.id] = x.at; });
   const list = mails_().filter(m => m.at <= now && mailFor_(m, me, team)).sort((x, y) => y.at - x.at)
     .map(m => ({ id: m.id, date: m.date, time: m.time, to: m.to, from: m.from, fromAddr: m.fromAddr, cc: m.cc, subject: m.subject, body: m.body, files: m.files, read: read[m.id] || '' }));
   const next = mails_().filter(m => m.at > now && mailFor_(m, me, team)).sort((x, y) => x.at - y.at)[0];
-  return Object.assign({ ok: true, me: me, team: team, client: L.team.client, mails: list, next: next ? next.date + ' ' + next.time : '' }, mailxForLearner_(me, team, read));
+  return Object.assign({ ok: true, me: me, team: team, client: L.team.client, mails: list, next: next ? next.date + ' ' + next.time : '' }, mailxForLearner_(me, team, read, w.test));
 }
 function mailRead_(b) {
   const L = learner_(b);
   if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
-  const id = String(b.id || '');
+  const id = String(b.id || ''), w = mailMe_(L.me);
   if (/^X/.test(id)) {
-    const x = mailxForLearner_(L.me.name, L.team.team, null);
+    const x = mailxForLearner_(w.name, L.team.team, null, w.test);
     if (!x.inboxX.concat(x.roleBox).some(m => m.id === id)) return { ok: false, error: '없는 메일입니다.' };
   } else {
     const m = mails_().find(x => x.id === id);
-    if (!m || !mailFor_(m, L.me.name, L.team.team) || m.at > mailNow_(L.me, b)) return { ok: false, error: '없는 메일입니다.' };
+    if (!m || !mailFor_(m, w.name, L.team.team) || m.at > mailNow_(L.me, b)) return { ok: false, error: '없는 메일입니다.' };
   }
-  const key = id + '|' + L.me.name;
+  const key = id + '|' + w.reader;
   if (rowByKey_(SH.MAILREAD, 1, key)) return { ok: true, id: id };
   mailHead_();
-  sheet_(SH.MAILREAD).appendRow([key, id, L.me.name, L.team.team, new Date()]);
+  sheet_(SH.MAILREAD).appendRow([key, id, w.reader, L.team.team, new Date()]);
   return { ok: true, id: id, first: true };
 }
 function mailAll_(b) {
@@ -1304,7 +1336,7 @@ function clientRoles_(all, me, team) {
 function mailxRows_() {
   return rows_(SH.MAILX).filter(r => r[0]).map(r => ({ id: String(r[0]), thread: String(r[1] || r[0]), at: iso_(r[2]), kind: String(r[3]),
     fromName: String(r[4] || ''), fromRole: String(r[5] || ''), toName: String(r[6] || ''), toRole: String(r[7] || ''), subject: String(r[8] || ''),
-    body: String(r[9] || ''), verdict: String(r[10] || ''), reason: String(r[11] || ''), change: String(r[12] || ''), files: mailFiles_(r[13]), team: String(r[14] || '') }));
+    body: String(r[9] || ''), verdict: String(r[10] || ''), reason: String(r[11] || ''), change: String(r[12] || ''), files: mailFiles_(r[13]), team: String(r[14] || ''), test: String(r[15] || '') === 'Y' }));
 }
 /** 화면에 보낼 모양: 역할이 보낸 것이면 인물 이름·주소, 학습자가 보낸 것이면 학습자 이름 */
 function mailxView_(x, roleMap, read) {
@@ -1313,13 +1345,14 @@ function mailxView_(x, roleMap, read) {
   return { id: x.id, thread: x.thread, kind: x.kind, x: true, date: ts.slice(0, 10), time: ts.slice(11), at: x.at,
     from: fr ? fr.person + ' ' + fr.title : x.fromName, fromAddr: fr ? fr.addr : '㈜배움결 과정개발팀', fromRole: x.fromRole, fromClient: fr ? fr.client : '',
     to: tr ? tr.person + ' ' + tr.title + ' <' + tr.addr + '>' : x.toName, toName: x.toName, toRole: x.toRole, toClient: tr ? tr.client : '',
-    subject: x.subject, body: x.body, verdict: x.verdict, reason: x.reason, change: x.change, files: x.files, team: x.team, read: read ? (read[x.id] || '') : '' };
+    subject: x.subject, body: x.body, verdict: x.verdict, reason: x.reason, change: x.change, files: x.files, team: x.team, test: x.test, read: read ? (read[x.id] || '') : '' };
 }
 const VERDICTS = ['보낼 수 있다', '고쳐서 보내자', '못 보낸다'];
 
-function mailxForLearner_(me, team, read) {
+/** 시험 메일은 테스트 계정(test)에게만 보입니다. 진짜 학습자의 메일함에는 나오지 않습니다. */
+function mailxForLearner_(me, team, read, test) {
   const all = roles_(), map = {}; all.forEach(r => { map[r.code] = r; });
-  const rows = mailxRows_();
+  const rows = mailxRows_().filter(x => test || !x.test);
   const myRoles = all.filter(r => sameName_(r.holder, me)).map(r => r.code);
   const v = x => mailxView_(x, map, read);
   const replied = {}; rows.filter(x => x.kind === '답장').forEach(x => { replied[x.thread] = (replied[x.thread] || []).concat([v(x)]); });
@@ -1334,7 +1367,7 @@ function mailxForLearner_(me, team, read) {
 function mailSend_(b) {
   const L = learner_(b);
   if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
-  const m = b.mail || {}, me = L.me.name, team = L.team.team;
+  const m = b.mail || {}, w = mailMe_(L.me), me = w.name, team = L.team.team;
   const all = roles_(), cr = clientRoles_(all, me, team);
   if (!cr.list.some(r => r.code === m.toRole)) return { ok: false, error: '받는 사람을 우리 고객사 인물 중에서 골라 주세요.' };
   if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
@@ -1342,19 +1375,19 @@ function mailSend_(b) {
   rolesHead_();
   const id = newId_('X'), thread = String(m.thread || '') || id;
   sheet_(SH.MAILX).appendRow([id, thread, new Date(), '보냄', me, '', '', m.toRole, String(m.subject).trim().slice(0, 200), String(m.body).slice(0, 20000),
-    '', '', '', String(m.files || '').slice(0, 2000), team]);
+    '', '', '', String(m.files || '').slice(0, 2000), team, w.test ? 'Y' : '']);
   const to = all.find(r => r.code === m.toRole);
-  MAIL_ALERT = ':envelope_with_arrow: ' + (to.holdTeam ? to.holdTeam + ' · ' : '') + to.person + ' ' + to.title + '(' + to.client + ') 앞으로 새 메일이 왔어요. 보낸 팀: ' + team + ' → ' + SITE + '/mail/';
+  if (!w.test) MAIL_ALERT = ':envelope_with_arrow: ' + (to.holdTeam ? to.holdTeam + ' · ' : '') + to.person + ' ' + to.title + '(' + to.client + ') 앞으로 새 메일이 왔어요. 보낸 팀: ' + team + ' → ' + SITE + '/mail/';
   return { ok: true, id: id };
 }
 function mailReply_(b) {
   const a = who_(b.token);
   if (!a) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
-  const s = a.kind !== 'learner' ? staffOf_(b) : null;
-  const rows = mailxRows_(), orig = rows.find(x => x.id === String(b.id || '') && x.kind === '보냄');
+  const s = a.kind !== 'learner' ? staffOf_(b) : null, w = mailMe_(a);
+  const rows = mailxRows_().filter(x => s || w.test || !x.test), orig = rows.find(x => x.id === String(b.id || '') && x.kind === '보냄');
   if (!orig) return { ok: false, error: '없는 메일입니다.' };
   const role = roles_().find(r => r.code === orig.toRole);
-  if (!s && !(role && sameName_(role.holder, a.name))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 답장할 수 있습니다.' };
+  if (!s && !(role && sameName_(role.holder, w.name))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 답장할 수 있습니다.' };
   const r = b.reply || {};
   r.verdict = String(r.verdict || '');
   if (r.verdict && VERDICTS.indexOf(r.verdict) < 0) return { ok: false, error: '판정을 다시 골라 주세요.' };
@@ -1362,8 +1395,8 @@ function mailReply_(b) {
   if (!r.verdict && !String(r.body || '').trim()) return { ok: false, error: '답장 내용을 써 주세요.' };
   rolesHead_();
   const id = newId_('X'), subj = /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject;
-  sheet_(SH.MAILX).appendRow([id, orig.thread, new Date(), '답장', s ? '(강사) ' + s.name : a.name, orig.toRole, orig.fromName, '', subj.slice(0, 200),
-    String(r.body || '').slice(0, 10000), r.verdict, String(r.reason || '').slice(0, 2000), String(r.change || '').slice(0, 2000), '', orig.team]);
-  MAIL_ALERT = ':mailbox_with_mail: ' + orig.team + '이 보낸 메일에 ' + (role ? role.person + ' ' + role.title + '(' + role.client + ')' : '고객사') + ' 답장이 왔어요 → ' + SITE + '/mail/';
+  sheet_(SH.MAILX).appendRow([id, orig.thread, new Date(), '답장', s ? '(강사) ' + s.name : w.name, orig.toRole, orig.fromName, '', subj.slice(0, 200),
+    String(r.body || '').slice(0, 10000), r.verdict, String(r.reason || '').slice(0, 2000), String(r.change || '').slice(0, 2000), '', orig.team, orig.test || w.test ? 'Y' : '']);
+  if (!(orig.test || w.test)) MAIL_ALERT = ':mailbox_with_mail: ' + orig.team + '이 보낸 메일에 ' + (role ? role.person + ' ' + role.title + '(' + role.client + ')' : '고객사') + ' 답장이 왔어요 → ' + SITE + '/mail/';
   return { ok: true, id: id };
 }

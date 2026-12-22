@@ -488,10 +488,10 @@ function xmails() {
   const sends = xs.filter(x => x.kind === '보냄').sort(byNew);
   const reps = t => xs.filter(x => x.kind === '답장' && x.thread === t).sort((a, b) => stamp(a) - stamp(b));
   const threads = {}; sends.forEach(x => { (threads[x.thread] = threads[x.thread] || []).push(x); });
-  let h = `<p class="sub">학습자가 고객사 인물에게 보낸 메일과 역할 답장입니다. 맡은 학습자가 없거나 결석이면 여기서 그 인물로 대신 답장합니다.</p>`;
+  let h = `<p class="sub">학습자가 고객사 인물에게 보낸 메일과 역할 답장입니다. 맡은 학습자가 없거나 결석이면 여기서 그 인물로 대신 답장합니다. 🧪는 테스트 계정이 보낸 시험 메일이라 학습자에게 안 보입니다.</p>`;
   h += sends.length ? `<div class="scroll"><table><tr><th>보낸 때</th><th>팀</th><th>보낸 사람</th><th>받는 인물</th><th>역할 카드</th><th>답장</th><th></th></tr>` + sends.map(x => {
     const r = rmap[x.toRole] || {}, rp = reps(x.thread).filter(y => stamp(y) > stamp(x)), last = rp[rp.length - 1];
-    return `<tr><td style="white-space:nowrap">${md(x.date)} ${esc(x.time)}</td><td>${esc(x.team)}</td><td>${esc(x.fromName || x.from)}</td><td>${esc((r.person || '') + ' ' + (r.title || ''))}</td>
+    return `<tr><td style="white-space:nowrap">${md(x.date)} ${esc(x.time)}</td><td>${esc(x.team)}</td><td>${x.test ? '🧪 ' : ''}${esc(x.fromName || x.from)}</td><td>${esc((r.person || '') + ' ' + (r.title || ''))}</td>
       <td>${r.holder ? esc(r.holder) : '<span class="state">맡은 사람 없음</span>'}</td><td>${last ? `<span class="vd v${VERDICTS.indexOf(last.verdict)}">${esc(last.verdict || '답장함')}</span> <small class="sub">${esc(last.writer)}</small>` : '<span class="state">대기</span>'}</td>
       <td><button class="ghost small" data-xt="${esc(x.id)}">보기 · 대신 답장</button></td></tr>`; }).join('') + '</table></div>' : '<div class="box empty">아직 학습자가 보낸 메일이 없습니다.</div>';
   const miss = roles.filter(r => !r.holder);

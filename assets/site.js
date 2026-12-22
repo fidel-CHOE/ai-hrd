@@ -80,7 +80,7 @@
     try { const L = JSON.parse(localStorage.getItem(LOGIN) || 'null'); return L && L.token ? L : null; } catch (e) { return null; }
   };
   const setLogin = v => { if (v) localStorage.setItem(LOGIN, JSON.stringify(v)); else localStorage.removeItem(LOGIN); };
-  const keep = r => ({ token: r.token, name: r.name, kind: r.kind, role: r.role, team: r.team || '', client: r.client || '', teamCode: r.teamCode || '', test: !!r.test });
+  const keep = r => ({ token: r.token, name: r.name, kind: r.kind, role: r.role, team: r.team || '', client: r.client || '', teamCode: r.teamCode || '', test: !!r.test, as: r.as || '' });
 
   /* ---------- 테스트 계정: 날짜 바꿔 보기 ---------- */
   const TD = 'bg-test-date';
@@ -257,7 +257,7 @@
     const draw = () => {
       const L = getLogin();
       if (L && (!opt.learner || L.kind === 'learner')) {
-        el.innerHTML = `<span>👤 <b>${esc(L.name)}</b>${L.team ? ' · ' + esc(L.team) + ' ' + esc(L.client) : ' · ' + esc(L.role)}</span><button type="button" data-out>다른 사람으로</button>`;
+        el.innerHTML = `<span>👤 <b>${esc(L.name)}${L.as ? ' → ' + esc(L.as) : ''}</b>${L.team ? ' · ' + esc(L.team) + ' ' + esc(L.client) : ' · ' + esc(L.role)}</span><button type="button" data-out>다른 사람으로</button>`;
         el.querySelector('[data-out]').onclick = async () => { setLogin(null); draw(); await loginDialog(); };
       } else {
         el.innerHTML = `<span>${opt.learner ? '학습자 이름으로 로그인하면 우리 팀으로 바로 씁니다.' : '로그인해 주세요.'}</span><button type="button" data-in>로그인</button>`;
@@ -278,28 +278,40 @@
     if (c.days.length) sessionStorage.setItem('bg-test-info', JSON.stringify(c));
     return c;
   }
+  /** 학습자 목록(이름은 서버가 테스트 계정에만 줍니다). 서버가 아직 모르면 null → 팀 고르기로 */
+  async function testPeople(L) {
+    let c = null; try { c = JSON.parse(sessionStorage.getItem('bg-test-people') || 'null'); } catch (e) {}
+    if (c) return c;
+    const r = await post({ action: 'testPeople', token: L.token }).catch(() => null);
+    if (!r || !r.ok || !r.people.length) return null;
+    sessionStorage.setItem('bg-test-people', JSON.stringify(r.people)); return r.people;
+  }
   async function testBar() {
     const old = document.querySelector('.bg-test'); if (old) old.remove();
     const L = getLogin(); if (!L || !L.test) return;
     const bar = document.createElement('div'); bar.className = 'bg-test';
     const top = document.querySelector('.top'); if (top) top.insertAdjacentElement('afterend', bar); else document.body.prepend(bar);
     bar.innerHTML = '🧪 <b>테스트 모드</b><span class="m">불러오는 중…</span>';
-    const c = await testInfo(), td = testDate();
+    const [c, ppl] = await Promise.all([testInfo(), testPeople(L)]), td = testDate();
+    if (!bar.isConnected) return;
     bar.innerHTML = `🧪 <b>테스트 모드</b>
       <label>날짜 <select data-t="date"><option value="">진짜 오늘</option>${c.days.map(d => `<option value="${esc(d.date)}" ${d.date === td ? 'selected' : ''}>${esc(md(d.date))} ${esc(String(d.title || '').slice(0, 24))}</option>`).join('')}</select></label>
-      <label>팀 <select data-t="team">${c.teams.map(t => `<option ${t === L.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-      <button type="button" data-t="clear">내 테스트 기록 지우기</button><span class="m" data-t="msg">${td ? '학습자가 ' + esc(md(td)) + '에 보는 화면입니다. 미래 날짜에도 쓸 수 있어요.' : '학습자와 같은 화면입니다.'}</span>`;
+      ${ppl ? `<label>학습자 <select data-t="who">${L.as ? '' : '<option value="">고르세요</option>'}${Array.from(new Set(ppl.map(p => p.team))).map(t => `<optgroup label="${esc(t)}">${ppl.filter(p => p.team === t).map(p => `<option value="${esc(p.name)}" ${p.name === L.as ? 'selected' : ''}>${esc(p.name)}${p.role ? ' · ' + esc(p.role) + ' 역할' : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>`
+        : `<label>팀 <select data-t="team">${c.teams.map(t => `<option ${t === L.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`}
+      <button type="button" data-t="clear">내 테스트 기록 지우기</button><span class="m" data-t="msg">${L.as && onMail() ? esc(L.as) + '님의 메일함입니다. 여기서 보낸 메일은 테스트 계정에만 보여요.' : L.as ? esc(L.as) + '님의 팀(' + esc(L.team) + ') 화면입니다. 기록은 테스트 이름으로 남아요.' : td ? '학습자가 ' + esc(md(td)) + '에 보는 화면입니다. 미래 날짜에도 쓸 수 있어요.' : '학습자와 같은 화면입니다.'}</span>`;
     const q = k => bar.querySelector(`[data-t="${k}"]`);
     q('date').onchange = () => { if (q('date').value) localStorage.setItem(TD, q('date').value); else localStorage.removeItem(TD); location.reload(); };
-    q('team').onchange = async () => {
-      q('msg').textContent = '팀 바꾸는 중…';
-      const r = await post({ action: 'testSet', token: L.token, team: q('team').value }).catch(e => ({ ok: false, error: String(e) }));
+    const pick = q('who') || q('team');
+    pick.onchange = async () => {
+      if (!pick.value) return;
+      q('msg').textContent = '바꾸는 중…';
+      const r = await post(Object.assign({ action: 'testSet', token: L.token }, q('who') ? { name: pick.value } : { team: pick.value })).catch(e => ({ ok: false, error: String(e) }));
       if (!r.ok) { q('msg').textContent = r.error; return; }
       setLogin(keep(r)); location.reload();
     };
     q('clear').onclick = async () => {
       const b = q('clear');
-      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 지우기 (랩업 기록 · 팀 합의 · 결정 · 코멘트)'; return; }
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 지우기 (랩업 기록 · 팀 합의 · 결정 · 코멘트 · 제출 · 시험 메일)'; return; }
       b.disabled = true; q('msg').textContent = '지우는 중…';
       const r = await post({ action: 'testClear', token: L.token }).catch(e => ({ ok: false, error: String(e) }));
       if (!r.ok) { b.disabled = false; q('msg').textContent = r.error; return; }
@@ -322,6 +334,7 @@
   const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const onMail = () => /^\/mail\//.test(location.pathname);
   const isLearner = () => { const L = getLogin(); return L && L.kind === 'learner' ? L : null; };
+  const mailName = L => L.name + (L.as ? '>' + L.as : '');   // 테스트 계정은 고른 학습자마다 따로
   let mailTimer = 0, mailOff = false;
 
   /** 수업 시간(08~19시)에는 1분, 그 밖에는 5분마다 */
@@ -331,10 +344,10 @@
     const L = isLearner(); if (!L || !r || !r.ok) return;
     localStorage.setItem(MP, JSON.stringify(Date.now()));
     const all = [].concat(r.mails || [], r.inboxX || [], r.roleBox || []);
-    const old = lsGet(MS), known = old && old.name === L.name ? old.known : [];
+    const old = lsGet(MS), known = old && old.name === mailName(L) ? old.known : [];
     const un = all.filter(m => !m.read).map(m => ({ id: m.id, from: m.from || '', subject: m.subject || '' }));
     const fresh = un.filter(m => known.indexOf(m.id) < 0);
-    const st = { name: L.name, unread: un, known: Array.from(new Set(known.concat(all.map(m => m.id)))).slice(-500), fresh: fresh, at: Date.now() };
+    const st = { name: mailName(L), unread: un, known: Array.from(new Set(known.concat(all.map(m => m.id)))).slice(-500), fresh: fresh, at: Date.now() };
     localStorage.setItem(MS, JSON.stringify(st));
     mailShow(st);
     if (fresh.length && (document.hidden || !document.hasFocus())) winNoti(fresh);
@@ -346,7 +359,7 @@
     const td = testDate();
     const r = await post(Object.assign({ action: 'mail', token: L.token }, td ? { asDate: td } : {})).catch(() => null);
     if (r && !r.ok) { if (r.relogin || /알 수 없는 요청/.test(r.error || '')) mailOff = true; return; }
-    const now = isLearner(); if (now && now.name === L.name) mailFeed(r);
+    const now = isLearner(); if (now && mailName(now) === mailName(L)) mailFeed(r);
   }
   const mailTitle = list => list.length === 1 ? '📩 새 메일이 왔어요' : `📩 새 메일 ${list.length}통이 왔어요`;
   const mailLine = m => (m.from ? m.from + ' · ' : '') + m.subject;
@@ -355,7 +368,7 @@
     if (onMail()) window.dispatchEvent(new CustomEvent('bg-mail-refresh')); else location.href = '/mail/';
   }
   function mailShow(st) {
-    const L = isLearner(), n = L && st && st.name === L.name ? st.unread.length : 0;
+    const L = isLearner(), n = L && st && st.name === mailName(L) ? st.unread.length : 0;
     document.querySelectorAll('.bg-burger .bg-n').forEach(b => { b.hidden = !n; b.textContent = n; b.title = '안 읽은 메일 ' + n + '통'; });
     const card = document.querySelector('.bg-toast[data-mail]');
     if (card && (!n || !st.unread.some(m => card.dataset.mail.split(' ').indexOf(m.id) >= 0))) card.remove();
@@ -424,7 +437,7 @@
       const L = getLogin(), k = L ? L.kind : '';
       const see = w => !w || w === 'all' || (w === 'in' && L) || (w === 'real' && L && !L.test) || (w === 'out' && !L) || (w === 'learner' && k === 'learner') ||
         (w === 'staff' && (k === 'staff' || k === 'admin')) || (w === 'admin' && k === 'admin');
-      let html = `<button class="x" aria-label="닫기">×</button><div class="who2">${L ? (L.test ? '🧪 ' : '') + esc(L.name) + ' · ' + esc(L.team ? L.team + ' ' + L.client : L.role) : '㈜배움결 프로젝트'}</div>`;
+      let html = `<button class="x" aria-label="닫기">×</button><div class="who2">${L ? (L.test ? '🧪 ' : '') + esc(L.name) + (L.as ? ' → ' + esc(L.as) : '') + ' · ' + esc(L.team ? L.team + ' ' + L.client : L.role) : '㈜배움결 프로젝트'}</div>`;
       MENU.filter(it => see(it.who)).forEach(it => {
         if (it.sep) { html += `<div class="sep">${esc(it.sep)}</div>`; return; }
         if (it.act) { html += `<button class="it" data-act="${it.act}">${esc(it.t)}</button>`; return; }
