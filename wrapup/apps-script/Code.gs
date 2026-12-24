@@ -33,6 +33,8 @@
 
 const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
+/** 배포한 코드의 판. 웹 앱 주소를 브라우저로 열면 보입니다. Code.gs를 고칠 때마다 올립니다. */
+const VERSION = '2026-12-24-3 (답장 참조)';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
   DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단',
   PEER: '상호평가', PEERG: '상호평가_팀원', MAIL: '메일', MAILREAD: '메일읽음', ROLES: '역할', MAILX: '주고받은메일' };
@@ -287,7 +289,7 @@ function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
     if (p.action === 'config') return json_(Object.assign({ ok: true }, publicInfo_('', true)));
-    return json_({ ok: true, service: '배움결 과정 홈 · 팀 랩업' });
+    return json_({ ok: true, service: '배움결 과정 홈 · 팀 랩업', version: VERSION });
   } catch (err) { return json_({ ok: false, error: String(err) }); }
 }
 
