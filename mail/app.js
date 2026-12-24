@@ -332,7 +332,7 @@ function drawCompose() {
   el.innerHTML = `<button class="ghost small back" data-back>← 목록</button><h1>${c.thread ? '고친 안내문 다시 보내기' : '새 메일'}</h1>
     <label>받는 사람 <small>우리 팀 고객사 인물 · ★ = 오늘 짝(자리 하나 밀기)</small></label>
     <select id="c-to">${cr.list.map(r => `<option value="${esc(r.code)}" ${r.code === c.toRole ? 'selected' : ''}>${r.code === cr.suggest ? '★ ' : ''}${esc(r.person)} ${esc(r.title)} · ${esc(r.client)} &lt;${esc(r.addr)}&gt;</option>`).join('')}</select>
-    <label>참조 <small>(선택) 함께 알고 있어야 할 사람을 여러 명 고를 수 있어요</small></label><div id="c-cc" class="ccbox"></div>
+    ${cr.mates ? `<label>참조 <small>(선택) 함께 알고 있어야 할 사람을 여러 명 고를 수 있어요</small></label><div id="c-cc" class="ccbox"></div>` : ''}
     <label>메일 종류 <small>검토 요청이면 받는 분이 판정(보낼 수 있다/고쳐서 보내자/못 보낸다)을 붙여 답합니다</small></label>
     <div class="checks"><label><input type="radio" name="ck" value="review" ${c.kind === 'review' ? 'checked' : ''}>검토 요청</label><label><input type="radio" name="ck" value="plain" ${c.kind !== 'review' ? 'checked' : ''}>일반 메일 (질문·보고·회신)</label></div>
     <label>제목</label><input id="c-subject" value="${esc(c.subject)}">
@@ -340,6 +340,7 @@ function drawCompose() {
     <label>첨부 링크 <small>(선택) 홍보물·안내문 파일이 드라이브에 있으면 "제목 | https://..."</small></label><input id="c-files" value="${esc(c.files)}">
     <div class="actions"><button id="c-send">보내기</button><button class="ghost" id="c-cancel">취소</button><span class="sub" id="c-msg"></span></div>`;
   const drawCc = () => {
+    if (!cr.mates) return;   // 서버가 아직 참조를 모르면 칸을 숨깁니다
     c.cc = c.cc.filter(x => x !== c.toRole);
     const chip = (val, name) => `<label><input type="checkbox" value="${esc(val)}" ${c.cc.indexOf(val) >= 0 ? 'checked' : ''}>${esc(name)}</label>`;
     $('c-cc').innerHTML = `<div class="ccg"><b>고객사</b><div class="checks">${cr.list.filter(r => r.code !== c.toRole).map(r => chip(r.code, r.person + ' ' + r.title)).join('')}</div></div>
