@@ -380,11 +380,11 @@ function replyForm(m) {
   S.replying = m.id;
   const box = $('replyBox'), isReview = /검토/.test(m.subject || '');
   box.innerHTML = `<div class="pv" style="margin-top:12px"><b>↩ ${esc(m.to.replace(/ <.*$/, ''))}(으)로 답장</b>
+    ${m.ccOpts ? '<label>참조 <small>(선택) 온 메일의 참조가 미리 골라져 있어요. 더하거나 뺄 수 있어요</small></label><div id="r-cc" class="ccbox"></div>' : ''}
     <label>판정 <small>${isReview ? '검토 요청 메일입니다' : '검토가 아니면 "판정 없음"'}</small></label><div class="checks">${VERDICTS.map(x => `<label><input type="radio" name="vd" value="${esc(x)}">${esc(x)}</label>`).join('')}<label><input type="radio" name="vd" value="" ${isReview ? '' : 'checked'}>판정 없음 (일반 답장)</label></div>
     <div id="r-rv" ${isReview ? '' : 'hidden'}><label>이유 <small>이 인물이라면 왜 그렇게 판단할까요?</small></label><textarea id="r-reason" rows="4" style="min-height:0"></textarea>
     <label>꼭 바꾸고 싶은 문장 하나 <small>원문 → 바꾼 문장</small></label><textarea id="r-change" rows="3" style="min-height:0"></textarea></div>
     <label>${isReview ? '하고 싶은 말 <small>(선택) 이 인물의 말투로 쓰는 메일 본문</small>' : '답장 <small>이 인물의 말투로</small>'}</label><textarea id="r-body" rows="${isReview ? 4 : 7}" style="min-height:0"></textarea>
-    ${m.ccOpts ? '<label>참조 <small>(선택) 온 메일의 참조가 미리 골라져 있어요. 더하거나 뺄 수 있어요</small></label><div id="r-cc" class="ccbox"></div>' : ''}
     <div class="actions"><button id="r-send">답장 보내기</button><button class="ghost" id="r-cancel">취소</button><span class="sub" id="r-msg"></span></div></div>`;
   S.replyCc = (m.ccList || []).slice();
   if (m.ccOpts) ccPicker($('r-cc'), m.ccOpts.roles, m.ccOpts.mates, S.replyCc, v => { S.replyCc = v; });
