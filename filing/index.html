@@ -106,7 +106,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </main>
 <footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · <a href="../">과정 홈</a> · <a href="../clients/">고객사 소개</a></footer>
 
-<script src="/assets/site.js?v=20261222b"></script>
+<script src="/assets/site.js?v=20261224a"></script>
 <script>
 /* Apps Script 웹 앱 주소. 비워 두면 이 브라우저 안에서만 도는 연습 모드로 동작합니다. */
 const API = 'https://script.google.com/macros/s/AKfycbxTY_2s3ACGgTmHqZOgdHm_41oUaIVoZxMzl8aXUlD150T3cWm0r_rK2EgkiKROwwzI/exec';
@@ -252,6 +252,7 @@ setType('RECOG');
 $('#form').onsubmit=async e=>{
   e.preventDefault();
   if(!await BG.require({learner:true})){$('#result').innerHTML='<div class="msg err">학습자 이름으로 로그인해 주세요.</div>';return}
+  if(BG.readOnly()){$('#result').innerHTML=`<div class="msg err">${BG.RO_MSG}</div>`;return}
   fillMe(); const code=$('#code').value.trim();
   const fd=new FormData($('#form')),data={};
   F[curType].forEach(([k,,t])=>{data[k]=t.startsWith('checks:')?fd.getAll(k):(fd.get(k)||'').toString().trim()});
@@ -271,6 +272,7 @@ function stCls(s){return 'st '+String(s).split(' ')[0]}
 
 $('#loadMine').onclick=async()=>{
   if(!await BG.require({learner:true})){$('#mineList').innerHTML='<div class="msg err">학습자 이름으로 로그인해 주세요.</div>';return}
+  if(BG.readOnly()){$('#mineList').innerHTML='<div class="msg">둘러보기 계정에서는 팀의 신고 현황을 열지 않습니다. 학습자는 여기에서 신고 상태와 강사 의견을 봅니다.</div>';return}
   fillMe();
   const r=await apiGet({action:'list',code:$('#code2').value.trim()});
   if(!r.ok){$('#mineList').innerHTML=`<div class="msg err">${esc(r.error)}</div>`;return}

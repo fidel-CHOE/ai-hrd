@@ -62,6 +62,8 @@ function renderBody(text) {
   return blocks.map(b => b.q ? `<blockquote>${renderBody(b.lines.join('\n'))}</blockquote>` : paras(b.lines)).join('');
 }
 const snippet = text => String(text || '').split('\n').filter(l => !/^>/.test(l) && l.trim() && !/^--$/.test(l.trim())).join(' ').replace(/\*\*/g, '').slice(0, 110);
+/** 링크가 비어 있으면(둘러보기 계정) 제목만 보입니다 */
+const fileTag = f => f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">📎 <b>${esc(f.title)}</b></a>` : `<span>📎 ${esc(f.title)}</span>`;
 const filesOf = v => Array.isArray(v) ? v : String(v || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => {
   const i = x.lastIndexOf('|'), url = (i > 0 ? x.slice(i + 1) : x).trim();
   return /^https:\/\//.test(url) ? { title: i > 0 ? x.slice(0, i).trim() : '첨부 파일', url } : null;
@@ -87,7 +89,7 @@ function readerHtml(m, opt) {
       ${m.cc ? `<div class="cc">참조: ${esc(m.cc)}</div>` : ''}
     </div>
     <div class="body">${renderBody(m.body)}</div>
-    ${files.length ? `<div class="files">${files.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">📎 <b>${esc(f.title)}</b></a>`).join('')}</div>` : ''}`;
+    ${files.length ? `<div class="files">${files.map(fileTag).join('')}</div>` : ''}`;
 }
 
 /* ---------- 연습 모드(미리보기): 이 브라우저 localStorage ---------- */
@@ -261,7 +263,7 @@ function xReaderHtml(m) {
   if (m.verdict) h += reviewHtml(m);
   h += `<div class="body">${renderBody(m.body + (orig ? quote(orig) : ''))}</div>`;
   const files = filesOf(m.files);
-  if (files.length) h += `<div class="files">${files.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">📎 <b>${esc(f.title)}</b></a>`).join('')}</div>`;
+  if (files.length) h += `<div class="files">${files.map(fileTag).join('')}</div>`;
   if (m.cced) return h + `<div class="actions"><span class="sub">참조로 받은 메일입니다. 내용을 알고 있으라고 보낸 메일이라 답장은 받는 사람이 합니다.</span></div>`;
   if (m.kind === '보냄' && !isRole) {   // 내가 보낸 메일: 받은 답장 보여 주기
     const reps = (S.r.inboxX || []).filter(x => x.kind === '답장' && x.thread === m.thread);

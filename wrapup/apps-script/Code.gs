@@ -34,7 +34,7 @@
 const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 /** 배포한 코드의 판. 웹 앱 주소를 브라우저로 열면 보입니다. Code.gs를 고칠 때마다 올립니다. */
-const VERSION = '2026-12-24-3 (답장 참조)';
+const VERSION = '2026-12-24-4 (둘러보기 계정)';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
   DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단',
   PEER: '상호평가', PEERG: '상호평가_팀원', MAIL: '메일', MAILREAD: '메일읽음', ROLES: '역할', MAILX: '주고받은메일' };
@@ -147,6 +147,10 @@ function setup() {
     ['PEER_OPEN_TIME', '17:50', '상호평가가 열리는 시각(그날 저녁 랩업이 끝나는 때)'],
     ['TEST_NAME', '테스트', '테스트 계정 이름. 학습자와 같은 화면을 보고, 날짜·학습자를 바꿔 볼 수 있습니다'],
     ['TEST_PW', '', '테스트 계정 비밀번호(4자 이상). 비우면 테스트 계정이 꺼집니다'],
+    ['OBS_NAME', 'observer', '둘러보기 계정 이름. 다른 강사·이해관계자에게 사이트를 보여 줄 때 씁니다. 보기만 되고 아무것도 저장되지 않습니다'],
+    ['OBS_PW', '', '둘러보기 계정 비밀번호(4자 이상). 비우면 계정이 꺼지고, 바꾸면 이미 들어온 사람도 나가게 됩니다'],
+    ['OBS_REAL_NAMES', 'N', 'Y면 둘러보기 계정에 학습자 실명을 보여 줍니다. N이면 학습자1처럼 가립니다'],
+    ['OBS_LINKS', 'N', 'Y면 둘러보기 계정이 강의 자료와 첨부 링크를 열 수 있습니다. N이면 제목만 보입니다'],
     ['PICKER_CLIENT_ID', '', '(선택) 구글 드라이브 고르기 창: OAuth 클라이언트 ID (README 참고)'],
     ['PICKER_API_KEY', '', '(선택) 구글 드라이브 고르기 창: API 키'],
     ['PICKER_APP_ID', '', '(선택) 구글 드라이브 고르기 창: 클라우드 프로젝트 번호'],
@@ -307,12 +311,24 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents || '{}');
     READ_MEMO = READ_ACTIONS.indexOf(b.action) >= 0 ? {} : null;
+    if (obsToken_(b.token)) return json_(observe_(b));
     if (NO_LOCK_ACTIONS.indexOf(b.action) < 0) {
       const l = LockService.getScriptLock();
       if (!l.tryLock(20000)) return json_({ ok: false, error: BUSY });
       lock = l;
     }
-    const fn = {
+    const fn = action_(b.action);
+    if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
+    return json_(fn(b));
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally {
+    if (lock) lock.releaseLock();
+    if (MAIL_ALERT) { try { slack_(config_().SLACK_MAIL_WEBHOOK, MAIL_ALERT); } catch (e) { /* 알림 실패는 저장을 막지 않습니다 */ } }
+  }
+}
+function action_(name) {
+  return {
       login: login_, me: me_, changePw: changePw_,
       team: teamData_, save: saveEntry_, teamSave: saveTeamDay_, decision: saveDecision_,
       staff: staffData_, admin: staffData_, commentAdd: commentAdd_, commentEdit: commentEdit_, commentDelete: commentDelete_,
@@ -324,15 +340,7 @@ function doPost(e) {
       peer: peer_, peerSave: peerSave_, peerAll: peerAll_, peerReview: peerReview_,
       mail: mail_, mailRead: mailRead_, mailAll: mailAll_, mailSave: mailSave_, mailDelete: mailDelete_,
       mailSend: mailSend_, mailReply: mailReply_
-    }[b.action];
-    if (!fn) return json_({ ok: false, error: '알 수 없는 요청입니다. 페이지를 새로 고쳐 주세요.' });
-    return json_(fn(b));
-  } catch (err) {
-    return json_({ ok: false, error: String(err) });
-  } finally {
-    if (lock) lock.releaseLock();
-    if (MAIL_ALERT) { try { slack_(config_().SLACK_MAIL_WEBHOOK, MAIL_ALERT); } catch (e) { /* 알림 실패는 저장을 막지 않습니다 */ } }
-  }
+  }[name];
 }
 
 /** 꼭 필요한 부분만 잠급니다. */
@@ -424,6 +432,8 @@ function accounts_() {
   });
   const t = testAcct_();
   if (t && !out.some(a => a.name === t.name)) out.push(t);
+  const o = obsAcct_();
+  if (o && !out.some(a => a.name === o.name)) out.push(o);
   return out;
 }
 /** 테스트 계정: 시트 명단에 없고, 비밀번호는 설정 TEST_PW. 팀은 화면에서 바꿉니다(스크립트 속성 TEST_TEAM). */
@@ -438,7 +448,7 @@ function setHash_(acct, hash) { if (acct.sheet) sheet_(acct.sheet).getRange(acct
 
 function token_(a) {
   const exp = Date.now() + TOKEN_DAYS * 864e5;
-  const body = Utilities.base64EncodeWebSafe(JSON.stringify(Object.assign({ n: a.name, k: a.kind, e: exp }, a.as ? { s: a.as } : {})), Utilities.Charset.UTF_8);
+  const body = Utilities.base64EncodeWebSafe(JSON.stringify(Object.assign({ n: a.name, k: a.kind, e: exp }, a.as ? { s: a.ro ? obsAlias_(a.as) : a.as } : {}, a.ro ? { o: 1 } : {})), Utilities.Charset.UTF_8);
   return body + '.' + hex_(secret_() + '|' + body + '|' + a.hash).slice(0, 40);
 }
 /** 토큰 → 계정. 비밀번호를 바꾸거나 초기화하면 예전 토큰은 쓸 수 없습니다. */
@@ -453,7 +463,8 @@ function who_(token) {
   const a = accounts_().find(x => x.name === p.n && x.kind === p.k);
   if (!a || !a.hash) return null;
   if (hex_(secret_() + '|' + body + '|' + a.hash).slice(0, 40) !== sig) return null;
-  return a.test && p.s ? testAs_(a, p.s) : a;
+  if (!!a.ro !== !!p.o) return null;
+  return a.test && p.s ? testAs_(a, a.ro ? obsReal_(p.s) : p.s) : a;
 }
 function profile_(a) {
   const out = { ok: true, name: a.name, kind: a.kind, role: a.role };
@@ -462,6 +473,7 @@ function profile_(a) {
     out.team = a.team; out.client = t.client || ''; out.teamCode = t.code || '';
   }
   if (a.test) out.test = true;
+  if (a.ro) { out.ro = true; out.teamCode = ''; }
   if (a.as) out.as = a.as;
   return out;
 }
@@ -475,7 +487,7 @@ function login_(b) {
   const input = String(b.name || '').trim();
   if (!input) return { ok: false, error: '이름을 넣어 주세요.' };
   const all = accounts_();
-  let hits = all.filter(a => a.name === input);
+  let hits = all.filter(a => a.name === input || (a.ro && a.name.toLowerCase() === input.toLowerCase()));
   if (!hits.length) hits = all.filter(a => baseName_(a.name) === baseName_(input));
   if (!hits.length) return { ok: false, error: '명단에 없는 이름입니다. 강사에게 알려 주세요.' };
   if (hits.length > 1) return { ok: false, choose: hits.map(a => ({ name: a.name, label: a.name + ' (' + (a.team || a.role) + ')' })),
@@ -502,6 +514,7 @@ function login_(b) {
   }
   cache.remove(ck);
   if (a.kind === 'learner' && a.sheet) sheet_(SH.ROSTER).getRange(a.row, 4).setValue(new Date());
+  if (a.ro) return obsOut_(Object.assign(profile_(obsStart_(a)), { token: token_(a) }));
   return Object.assign(profile_(a), { token: token_(a), firstTime: b.newPw !== undefined });
 }
 
@@ -513,7 +526,7 @@ function me_(b) {
 function changePw_(b) {
   const a = who_(b.token);
   if (!a) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
-  if (a.test) return { ok: false, error: '테스트 계정 비밀번호는 시트 설정 탭의 TEST_PW에서 바꿉니다.' };
+  if (a.test) return { ok: false, error: '이 계정의 비밀번호는 시트 설정 탭의 ' + (a.ro ? 'OBS_PW' : 'TEST_PW') + '에서 바꿉니다.' };
   if (pwHash_(a.name, String(b.pw || '')) !== a.hash) return { ok: false, error: '지금 비밀번호가 맞지 않습니다.' };
   const why = validPw_(b.newPw);
   if (why) return { ok: false, error: why };
@@ -576,7 +589,8 @@ function teamData_(b) {
   const L = learner_(b);
   if (L.error) return { ok: false, error: L.error, relogin: L.relogin };
   const team = L.team.team;
-  return Object.assign({ ok: true, me: L.me.name, team: team, client: L.team.client, teamCode: L.team.code, members: members_(team),
+  /* 둘러보기 계정은 고른 학습자의 기록을 '내 기록' 자리에서 봅니다. 개인에게 온 코멘트는 보이지 않습니다 */
+  return Object.assign({ ok: true, me: L.me.ro && L.me.as ? L.me.as : L.me.name, team: team, client: L.team.client, teamCode: L.team.code, members: members_(team),
     entries: entries_(team), teamDays: teamDays_(team), decisions: decisions_(team),
     comments: comments_(team, L.me.name) }, publicInfo_(testDay_(L.me, b)));
 }
@@ -647,6 +661,73 @@ function testClear_(b) {
     for (let i = v.length - 1; i >= 1; i--) if (hit(v[i])) { s.deleteRow(i + 1); if (name === SH.MAILX) n++; }
   });
   return { ok: true, removed: n };
+}
+
+/* ---------- 둘러보기 계정 (observer) ---------- */
+/* 다른 강사·이해관계자에게 사이트를 보여 주는 계정. 테스트 계정처럼 날짜와 학습자를 바꿔 보지만, 아래 OBS_ACTIONS 밖의 요청은 모두 거절합니다.
+ * 새 기능을 만들면 여기에 넣기 전까지 둘러보기 계정에는 막혀 있습니다. 시트에 쓰는 기능은 넣지 마세요.
+ * 응답은 obsOut_을 거쳐 나갑니다: 학습자·운영진 이름을 가리고(OBS_REAL_NAMES), 파일 링크를 뺍니다(OBS_LINKS). 팀코드는 Gate·모의 신고에 쓸 수 있어 늘 뺍니다. */
+const OBS_ACTIONS = ['me', 'hub', 'team', 'subs', 'growth', 'peer', 'mail', 'testPeople', 'testSet'];
+const OBS_NO = '둘러보기 계정이라 보기만 할 수 있어요. 저장되지 않았습니다.';
+
+function obsAcct_() {
+  const c = config_(), pw = String(c.OBS_PW || '');
+  if (pw.length < 4) return null;
+  const name = String(c.OBS_NAME || 'observer').trim() || 'observer';
+  return { sheet: '', row: 0, name: name, kind: 'learner', role: '둘러보기', test: true, ro: true, team: (teams_()[0] || {}).team || '1팀', hash: pwHash_(name, pw), last: '' };
+}
+/** 토큰에 둘러보기 표시(o)가 있는지. 서명은 who_가 확인하므로 표시를 지운 토큰은 쓸 수 없습니다. */
+function obsToken_(token) {
+  try { return !!JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(String(token || '').split('.')[0])).getDataAsString('UTF-8')).o; } catch (e) { return false; }
+}
+function observe_(b) {
+  const a = who_(b.token);
+  if (!a || !a.ro) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+  if (b.action === 'mailRead') return { ok: true, id: String(b.id || '') };   // 메일을 열어도 읽음 표시를 남기지 않습니다
+  if (OBS_ACTIONS.indexOf(b.action) < 0) return { ok: false, readonly: true, error: OBS_NO };
+  READ_MEMO = {};
+  const q = { action: b.action, token: b.token, asDate: b.asDate };
+  if (b.action === 'testSet') {
+    if (!b.name) return { ok: false, readonly: true, error: OBS_NO };   // 팀만 바꾸기는 테스트 계정 설정을 고치므로 막습니다
+    q.name = obsReal_(b.name);
+  }
+  return obsOut_(action_(b.action)(q));
+}
+function obsLearners_() { return rows_(SH.ROSTER).map(r => String(r[0] || '').trim()).filter(n => n && n.charAt(0) !== '('); }
+/** 처음 들어오면 명단의 첫 학습자로 봅니다 */
+function obsStart_(a) { return testAs_(a, obsLearners_()[0]); }
+function obsShowNames_() { return config_().OBS_REAL_NAMES === 'Y'; }
+function obsAlias_(name) { const i = obsLearners_().indexOf(name); return obsShowNames_() || i < 0 ? name : '학습자' + (i + 1); }
+function obsReal_(name) { const m = String(name || '').match(/^학습자(\d+)$/); return (m && obsLearners_()[Number(m[1]) - 1]) || String(name || ''); }
+
+/** 둘러보기 계정에 나가는 응답 전체에서 이름 · 연락처 · 링크를 가립니다. */
+function obsOut_(out) {
+  const names = !obsShowNames_(), links = config_().OBS_LINKS === 'Y', rep = [];
+  const add = (from, to) => { if (from && !rep.some(x => x[0] === from)) rep.push([from, to]); };
+  if (names) {
+    const list = obsLearners_(), persons = roles_().map(r => r.person).join(' ');
+    list.forEach((n, i) => add(n, '학습자' + (i + 1)));
+    list.forEach((n, i) => { const x = baseName_(n), same = list.filter(y => baseName_(y) === x); add(x, same.length > 1 ? '학습자' : '학습자' + (i + 1)); });
+    accounts_().filter(a => a.kind !== 'learner' && a.name.length > 1 && a.name !== a.role).forEach(a => add(a.name, a.role));
+    /* 성을 뺀 이름(예: 길동님). 고객사 인물 이름과 겹치면 그대로 둡니다 */
+    list.forEach((n, i) => { const x = baseName_(n), g = x.length === 3 ? x.slice(1) : ''; if (g && persons.indexOf(g) < 0) add(g, list.filter(y => baseName_(y).slice(1) === g).length > 1 ? '학습자' : '학습자' + (i + 1)); });
+    rep.sort((x, y) => y[0].length - x[0].length);
+  }
+  /* 한 번에 바꿔서, 바꾼 글자가 다시 바뀌지 않게 합니다. 이름 사이 빈칸(홍 길동)도 같은 이름으로 봅니다 */
+  const re = rep.length ? new RegExp(rep.map(x => x[0].split('').map(ch => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s?')).join('|'), 'g') : null;
+  const map = {}; rep.forEach(x => { map[x[0]] = x[1]; });
+  const text = s => {
+    if (re) s = s.replace(re, m => map[m.replace(/\s/g, '')] || '학습자')
+      .replace(/01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}/g, '(전화번호)').replace(/[\w.+-]+@(gmail|naver|daum|hanmail|kakao|nate|outlook|hotmail|icloud)\.[a-z.]+/gi, '(이메일)');
+    return links ? s : s.replace(/https?:\/\/[^\s)<>"'\]]+/g, u => u.indexOf(SITE) === 0 ? u : '(링크 가림)');
+  };
+  const walk = (v, k) => {
+    if (typeof v === 'string') return k === 'token' ? v : k === 'teamCode' ? '' : k === 'url' && !links ? '' : text(v);
+    if (Array.isArray(v)) return v.map(x => walk(x, ''));
+    if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(x => { o[x] = walk(v[x], x); }); return o; }
+    return v;
+  };
+  return walk(out, '');
 }
 
 /* ---------- 쓰기 ---------- */
@@ -820,7 +901,7 @@ function resetPw_(b) {
   if (!isAdmin_(b)) return { ok: false, error: '강사 계정으로 들어와야 합니다.' };
   const a = accounts_().find(x => x.name === String(b.name || ''));
   if (!a) return { ok: false, error: '계정을 찾지 못했습니다.' };
-  if (a.test) return { ok: false, error: '테스트 계정 비밀번호는 시트 설정 탭의 TEST_PW에서 바꿉니다.' };
+  if (a.test) return { ok: false, error: '이 계정의 비밀번호는 시트 설정 탭의 ' + (a.ro ? 'OBS_PW' : 'TEST_PW') + '에서 바꿉니다.' };
   setHash_(a, '');
   if (a.kind !== 'learner') {
     const first = String(b.first || '').trim();
@@ -1243,7 +1324,7 @@ function mailReads_() {
 function mailNow_(a, b) { const td = testDay_(a, b); return td ? kst_(td, '23:59') : Date.now(); }
 
 /** 메일함에서 쓰는 이름. 테스트 계정이 학습자를 골랐으면 그 사람으로 보되, 읽음 표시는 '테스트>이름'으로 따로 남깁니다. */
-function mailMe_(a) { return a.test && a.as ? { name: a.as, reader: a.name + '>' + a.as, test: true } : { name: a.name, reader: a.name, test: !!a.test }; }
+function mailMe_(a) { return a.test && a.as ? { name: a.as, reader: a.name + '>' + a.as, test: !a.ro } : { name: a.name, reader: a.name, test: !!a.test && !a.ro }; }
 function mail_(b) {
   const L = learner_(b);
   if (L.error) return { ok: false, error: L.error, relogin: L.relogin };

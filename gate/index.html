@@ -96,7 +96,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:26px 16px}
 </main>
 <footer>㈜배움결 수습 프로젝트 · 교육용 가상 자료 · 올린 산출물은 강사가 수업 개선을 위해 봅니다. 개인정보는 넣지 마세요.</footer>
 
-<script src="/assets/site.js?v=20261222b"></script>
+<script src="/assets/site.js?v=20261224a"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
@@ -160,15 +160,17 @@ $('#files').onclick = e => { const b = e.target.closest('button'); if (b) { file
 $('#go').onclick = async () => {
   if (!await BG.require({learner:true})) return show('<div class="msg err">학습자 이름으로 로그인해 주세요.</div>');
   fillMe();
+  const ro = BG.readOnly();
   const body = {gate, code:$('#code').value.trim(), team:$('#team').value, name:$('#name').value.trim(), text:$('#text').value, files};
-  if (!body.code || !body.name) return show('<div class="msg err">로그인 정보에 팀이 없습니다. 다시 로그인해 주세요.</div>');
+  if (!ro && (!body.code || !body.name)) return show('<div class="msg err">로그인 정보에 팀이 없습니다. 다시 로그인해 주세요.</div>');
   if (!body.text.trim() && !files.length) return show('<div class="msg err">산출물을 붙여 넣거나 파일을 올려 주세요.</div>');
   const bin = files.reduce((s,f) => s + (f.size||0), 0);
   if (bin > 15*1024*1024) return show('<div class="msg err">파일 합계가 15MB를 넘습니다. 필요한 부분만 올려 주세요.</div>');
   $('#go').disabled = true;
   show('<div class="msg wait">판정 중입니다. 30초~1분쯤 걸립니다. 창을 닫지 마세요.</div>');
   try {
-    const r = API ? await (await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)})).json() : demo(body);
+    /* 둘러보기 계정은 서버에 보내지 않고 예시 판정을 보여 줍니다 */
+    const r = API && !ro ? await (await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)})).json() : demo(body);
     if (!r.ok) show(`<div class="msg err">${esc(r.error)}</div>`); else render(r);
   } catch (err) { show(`<div class="msg err">연결에 실패했습니다. 잠시 뒤 다시 눌러 주세요. (${esc(err)})</div>`); }
   $('#go').disabled = false;
@@ -189,9 +191,11 @@ function render(r){
 /* ---------- 연습 모드(API 비었을 때): 화면 미리 보기용 가짜 판정 ---------- */
 function demo(b){
   const items = {G1:['A1','A2','A3','A4','B1','B2','B3','B4'], G2:['C1','C2','C3','C4','C5','C6','C7','C8','C9','C10'], G3:['D1','D2','D3','D4','D5','D6','D7','D8','D9','D10']}[b.gate];
-  const rows = items.map((it,i) => ({item:it, mark:i===1?'✕':(i===3?'△':'○'), quote:i===1?'"신입사원의 조직 적응 의식이 부족하다"':'(연습 모드 예시)', why:i===1?'격차 자리에 의식 부족이 있습니다. 보이는 행동이나 숫자로 쓰였는지 다시 보세요.':'연습 모드라 실제 판정이 아닙니다.'}));
-  return {ok:true, title:GATES[b.gate].title+' (연습 모드)', nextLabel:'고칠 순서', closing:'이 판정은 참고입니다. 최종 판단은 작성자와 팀장이 합니다.',
-    result:{rows, x_count:1, verdict:'보류', next_steps:['연습 모드입니다.','Apps Script 주소를 넣으면 실제 판정이 나옵니다.','—']}};
+  const g1 = b.gate === 'G1';
+  const rows = items.map((it,i) => ({item:it, mark:i===0?'✕':(i===3?'△':'○'), quote:i===0&&g1?'"신입사원의 조직 적응 의식이 부족하다"':'(예시)',
+    why:i===0?(g1?'격차 자리에 의식 부족이 있습니다. 보이는 행동이나 숫자로 쓰였는지 다시 보세요.':'기준에 못 미치는 곳을 이렇게 짚어 줍니다.'):'예시라 실제 판정이 아닙니다.'}));
+  return {ok:true, title:GATES[b.gate].title+(BG.readOnly() ? ' (둘러보기 예시)' : ' (연습 모드)'), nextLabel:'고칠 순서', closing:'이 판정은 참고입니다. 최종 판단은 작성자와 팀장이 합니다.',
+    result:{rows, x_count:1, verdict:'보류', next_steps:BG.readOnly() ? ['둘러보기용 예시 판정입니다.','학습자가 올리면 AI가 산출물의 문장을 인용해 항목마다 판정합니다.','학습자는 이 순서대로 고친 뒤 다시 올립니다.'] : ['연습 모드입니다.','Apps Script 주소를 넣으면 실제 판정이 나옵니다.','—']}};
 }
 
 
