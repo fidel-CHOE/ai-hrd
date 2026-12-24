@@ -103,15 +103,18 @@ function demoX(db, me, team, read) {
   const all = demoRoles(), map = {}; all.forEach(r => { map[r.code] = r; });
   const view = x => { const fr = map[x.fromRole], tr = map[x.toRole], d = new Date(new Date(x.at).getTime() + 9 * 3600e3).toISOString();
     return Object.assign({}, x, { x: true, date: d.slice(0, 10), time: d.slice(11, 16), from: fr ? fr.person + ' ' + fr.title : x.fromName, fromAddr: fr ? fr.addr : '㈜배움결 과정개발팀',
+      ccList: x.cc || [], cc: (x.cc || []).map(c => map[c] ? `${map[c].person} ${map[c].title}(${map[c].client})` : c).join(', '),
       fromClient: fr ? fr.client : '', to: tr ? `${tr.person} ${tr.title} <${tr.addr}>` : x.toName, toClient: tr ? tr.client : '', read: read ? (read[x.id] || '') : '', fromName: undefined }); };
   const myRoles = all.filter(r => sameName(r.holder, me)).map(r => r.code);
   const replied = {}; db.x.filter(x => x.kind === '답장').forEach(x => { (replied[x.thread] = replied[x.thread] || []).push(view(x)); });
   const mine = all.filter(r => r.team === team).sort((a, b) => roleNo(a.code) - roleNo(b.code)), held = all.find(r => sameName(r.holder, me));
   const want = ((held ? roleNo(held.code) : 1) % (mine.length || 4)) + 1, sug = mine.find(r => roleNo(r.code) === want) || mine[0];
-  return { inboxX: db.x.filter(x => x.kind === '답장' && sameName(x.toName, me)).map(view), sent: db.x.filter(x => sameName(x.fromName, me)).map(view),
-    roleBox: db.x.filter(x => x.kind === '보냄' && myRoles.indexOf(x.toRole) >= 0).map(x => Object.assign(view(x), { replies: replied[x.thread] || [] })),
+  const ccMe = x => (x.cc || []).some(c => !map[c] && sameName(c, me)) && !sameName(x.toName, me) && !sameName(x.fromName, me);
+  return { inboxX: db.x.filter(x => (x.kind === '답장' && sameName(x.toName, me)) || ccMe(x)).map(x => Object.assign(view(x), { cced: ccMe(x) })), sent: db.x.filter(x => sameName(x.fromName, me)).map(view),
+    roleBox: myRoles.flatMap(c => db.x.filter(x => (x.kind === '보냄' && x.toRole === c) || ((x.cc || []).indexOf(c) >= 0 && x.fromRole !== c))
+      .map(x => x.kind === '보냄' && x.toRole === c ? Object.assign(view(x), { box: c, replies: replied[x.thread] || [] }) : Object.assign(view(x), { box: c, cced: true, replies: [] }))),
     myRoles: myRoles.map(c => ({ code: c, person: map[c].person, title: map[c].title, client: map[c].client, addr: map[c].addr })),
-    clientRoles: { list: mine.map(r => ({ code: r.code, person: r.person, title: r.title, client: r.client, addr: r.addr })), suggest: sug ? sug.code : '' }, map, view };
+    clientRoles: { list: mine.map(r => ({ code: r.code, person: r.person, title: r.title, client: r.client, addr: r.addr })), suggest: sug ? sug.code : '', mates: BG.demoMembers(team).filter(n => !sameName(n, me)) }, map, view };
 }
 function demo(b) {
   const db = JSON.parse(localStorage.getItem(DK) || 'null') || { mails: DEMO_MAILS, reads: [] }, put = () => localStorage.setItem(DK, JSON.stringify(db));
@@ -138,7 +141,7 @@ function demo(b) {
     if (!X.clientRoles.list.some(r => r.code === m.toRole)) return { ok: false, error: '받는 사람을 우리 고객사 인물 중에서 골라 주세요.' };
     if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
     if (String(m.body || '').trim().length < 10) return { ok: false, error: '본문(안내문)을 붙여 넣어 주세요.' };
-    const id = nid(); db.x.push({ id, thread: m.thread || id, at: new Date().toISOString(), kind: '보냄', fromName: L.name, fromRole: '', toName: '', toRole: m.toRole, subject: m.subject, body: m.body, files: filesOf(m.files), team: L.team });
+    const id = nid(); db.x.push({ id, thread: m.thread || id, at: new Date().toISOString(), kind: '보냄', fromName: L.name, fromRole: '', toName: '', toRole: m.toRole, subject: m.subject, body: m.body, files: filesOf(m.files), team: L.team, cc: (m.cc || []).filter(c => c !== m.toRole) });
     put(); return { ok: true, id };
   }
   if (b.action === 'mailReply') {
@@ -150,7 +153,7 @@ function demo(b) {
     if (r.verdict && !String(r.reason || '').trim()) return { ok: false, error: '판정을 고르면 이유도 써 주세요.' };
     if (!r.verdict && !String(r.body || '').trim()) return { ok: false, error: '답장 내용을 써 주세요.' };
     const id = nid(); db.x.push({ id, thread: orig.thread, at: new Date().toISOString(), kind: '답장', fromName: staffer ? '(강사) ' + L.name : L.name, fromRole: orig.toRole, toName: orig.fromName, toRole: '',
-      subject: /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject, body: r.body || '', verdict: r.verdict, reason: r.reason, change: r.change || '', files: [], team: orig.team });
+      subject: /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject, body: r.body || '', verdict: r.verdict, reason: r.reason, change: r.change || '', files: [], team: orig.team, cc: r.cc ? orig.cc || [] : [] });
     put(); return { ok: true, id };
   }
   if (b.action === 'mailAll') {
@@ -187,7 +190,7 @@ const byNew = (a, b) => stamp(b) - stamp(a);
 const roleLabel = r => `${r.person} ${r.title}`;
 function folders() {
   const r = S.r, f = [['in', '받은편지함', r.mails.concat(r.inboxX || [])], ['sent', '보낸편지함', r.sent || []]];
-  (r.myRoles || []).forEach(x => f.push(['role:' + x.code, `역할 · ${x.person}`, (r.roleBox || []).filter(m => m.toRole === x.code), x]));
+  (r.myRoles || []).forEach(x => f.push(['role:' + x.code, `역할 · ${x.person}`, (r.roleBox || []).filter(m => m.box ? m.box === x.code : m.toRole === x.code), x]));
   return f;
 }
 function listOf(key) { const f = folders().find(x => x[0] === key) || folders()[0]; return f[2].slice().sort(byNew); }
@@ -220,8 +223,9 @@ function drawFolders() {
 }
 function itemHtml(m) {
   const inSent = S.folder === 'sent', isRole = S.folder.startsWith('role:');
-  const who = inSent ? '받는 사람: ' + (m.kind === '답장' ? (m.toName ? m.toName : '보낸 사람') : (m.to || '').replace(/ <.*$/, '')) : isRole ? m.from + ' (' + (m.team || '') + ')' : m.from;
-  const tag = m.verdict ? `<span class="vd v${VERDICTS.indexOf(m.verdict)}">${esc(m.verdict)}</span> ` : isRole && (m.replies || []).length ? '<span class="vd done">답장함</span> ' : '';
+  const who = inSent ? '받는 사람: ' + (m.kind === '답장' ? (m.toName ? m.toName : '보낸 사람') : (m.to || '').replace(/ <.*$/, '')) : isRole && m.kind === '보냄' ? m.from + ' (' + (m.team || '') + ')' : m.from;
+  const ccTag = m.cced ? '<span class="vd done">참조</span> ' : '';
+  const tag = ccTag + (m.verdict ? `<span class="vd v${VERDICTS.indexOf(m.verdict)}">${esc(m.verdict)}</span> ` : isRole && (m.replies || []).length ? '<span class="vd done">답장함</span> ' : '');
   const unread = !inSent && !m.read;
   return `<button class="item ${unread ? 'unread' : ''} ${m.id === S.sel ? 'on' : ''}" data-id="${esc(m.id)}">
     ${av(inSent ? (m.kind === '답장' ? m.from : '나') : m.from)}<span class="fr">${esc(who)}</span><span class="tm">${filesOf(m.files).length ? '📎 ' : ''}${esc(timeLabel(m))}</span>
@@ -237,7 +241,7 @@ function drawList() {
   $('list').querySelectorAll('[data-id]').forEach(el => el.onclick = () => open(el.dataset.id));
 }
 const allMine = () => folders().flatMap(f => f[2]);
-const findMail = id => allMine().find(x => x.id === id);
+const findMail = id => listOf(S.folder).find(x => x.id === id) || allMine().find(x => x.id === id);
 const threadOf = t => allMine().filter(x => x.thread === t);
 function reviewHtml(m) {
   return `<div class="review"><div class="rv-h"><span class="vd v${VERDICTS.indexOf(m.verdict)}">${esc(m.verdict)}</span> 검토 결과</div>
@@ -246,18 +250,19 @@ function reviewHtml(m) {
 const quote = m => `\n\n> ---------- 원본 메일 ----------\n> 보낸 날짜: ${fullTime(m)}\n> 제목: ${m.subject}\n>\n` + String(m.body || '').split('\n').map(l => '> ' + l).join('\n');
 function xReaderHtml(m) {
   const isRole = S.folder.startsWith('role:'), inSent = S.folder === 'sent';
-  const fromLine = m.kind === '보냄' ? (isRole ? `${esc(m.from)} <small>${esc(m.team)} · ㈜배움결 과정개발팀</small>` : '나 <small>㈜배움결 과정개발팀</small>') : `${esc(m.from)} <small>&lt;${esc(m.fromAddr)}&gt;</small>`;
-  const toLine = m.kind === '보냄' ? (isRole ? '나 (' + esc(m.to.replace(/ <.*$/, '')) + ' 역할)' : esc(m.to)) : (inSent ? esc(m.toName || '') : '나');
+  const fromLine = m.kind === '보냄' ? (isRole || m.cced ? `${esc(m.from)} <small>${esc(m.team)} · ㈜배움결 과정개발팀</small>` : '나 <small>㈜배움결 과정개발팀</small>') : `${esc(m.from)} <small>&lt;${esc(m.fromAddr)}&gt;</small>`;
+  const toLine = m.cced ? esc(m.kind === '보냄' ? m.to : m.toName || '') : m.kind === '보냄' ? (isRole ? '나 (' + esc(m.to.replace(/ <.*$/, '')) + ' 역할)' : esc(m.to)) : (inSent ? esc(m.toName || '') : '나');
   const orig = m.kind === '답장' ? threadOf(m.thread).filter(x => x.kind === '보냄').sort(byNew)[0] : null;
   let h = `<button class="ghost small back" data-back>← 목록</button>
     <h1>${esc(m.subject)}</h1>
-    <div class="hd">${av(m.kind === '보냄' && !isRole ? '나' : m.from)}<div class="nm">${fromLine}</div><div class="dt">${esc(fullTime(m))}</div><div class="to">받는 사람: ${toLine}</div>${m.fromClient ? `<div class="cc">${esc(m.fromClient)}</div>` : ''}</div>`;
+    <div class="hd">${av(m.kind === '보냄' && !isRole && !m.cced ? '나' : m.from)}<div class="nm">${fromLine}</div><div class="dt">${esc(fullTime(m))}</div><div class="to">받는 사람: ${toLine}</div>${m.cc ? `<div class="cc">참조: ${esc(m.cc)}</div>` : ''}${m.fromClient ? `<div class="cc">${esc(m.fromClient)}</div>` : ''}</div>`;
   if (m.verdict) h += reviewHtml(m);
   h += `<div class="body">${renderBody(m.body + (orig ? quote(orig) : ''))}</div>`;
   const files = filesOf(m.files);
   if (files.length) h += `<div class="files">${files.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener">📎 <b>${esc(f.title)}</b></a>`).join('')}</div>`;
+  if (m.cced) return h + `<div class="actions"><span class="sub">참조로 받은 메일입니다. 내용을 알고 있으라고 보낸 메일이라 답장은 받는 사람이 합니다.</span></div>`;
   if (m.kind === '보냄' && !isRole) {   // 내가 보낸 메일: 받은 답장 보여 주기
-    const reps = (S.r.inboxX || []).filter(x => x.thread === m.thread);
+    const reps = (S.r.inboxX || []).filter(x => x.kind === '답장' && x.thread === m.thread);
     h += `<div class="thread"><b>답장 ${reps.length}통</b>${reps.length ? reps.sort(byNew).map(x => `<button class="ghost small" data-go="${esc(x.id)}">${esc(x.verdict || '답장')} · ${esc(x.from)} · ${esc(timeLabel(x))}</button>`).join(' ') : ' <span class="sub">아직 답장이 없어요.</span>'}</div>`;
   }
   if (m.kind === '답장' && !inSent) h += m.verdict ? `<div class="actions"><button data-again>고쳐서 다시 보내기</button><span class="sub">같은 분에게, 고친 글을 다시 보냅니다.</span></div>`
@@ -284,8 +289,8 @@ function drawReader() {
   el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.folder = 'in'; drawFolders(); drawList(); open(b.dataset.go); });
   if (q('[data-again]')) q('[data-again]').onclick = () => {
     const orig = threadOf(m.thread).filter(x => x.kind === '보냄').sort(byNew)[0] || {};
-    if (m.verdict) compose({ toRole: m.fromRole, thread: m.thread, kind: 'review', subject: orig.subject ? orig.subject.replace(/^(\[수정\]\s*)?/, '[수정] ') : m.subject, body: orig.body || '' });
-    else compose({ toRole: m.fromRole, thread: m.thread, kind: 'plain', subject: /^RE:/i.test(m.subject) ? m.subject : 'RE: ' + m.subject, body: '' });
+    if (m.verdict) compose({ toRole: m.fromRole, cc: (orig.ccList || []).slice(), thread: m.thread, kind: 'review', subject: orig.subject ? orig.subject.replace(/^(\[수정\]\s*)?/, '[수정] ') : m.subject, body: orig.body || '' });
+    else compose({ toRole: m.fromRole, cc: (orig.ccList || []).slice(), thread: m.thread, kind: 'plain', subject: /^RE:/i.test(m.subject) ? m.subject : 'RE: ' + m.subject, body: '' });
   };
   if (q('[data-reply]')) q('[data-reply]').onclick = () => replyForm(m);
 }
@@ -309,7 +314,7 @@ async function open(id) {
 /* 새 메일: 우리 팀 고객사 인물 4명 중 한 명에게. 추천 = 자리 하나 밀기 */
 function compose(init) {
   const cr = S.r.clientRoles || { list: [], suggest: '' };
-  S.compose = Object.assign({ toRole: cr.suggest, thread: '', kind: init.thread ? 'review' : 'review', subject: '', body: '', files: '' }, init);
+  S.compose = Object.assign({ toRole: cr.suggest, cc: [], thread: '', kind: init.thread ? 'review' : 'review', subject: '', body: '', files: '' }, init);
   S.sel = ''; S.replying = null;
   if (window.innerWidth <= 760) { $('mbox').classList.add('open'); window.scrollTo(0, 0); }
   drawCompose();
@@ -327,17 +332,26 @@ function drawCompose() {
   el.innerHTML = `<button class="ghost small back" data-back>← 목록</button><h1>${c.thread ? '고친 안내문 다시 보내기' : '새 메일'}</h1>
     <label>받는 사람 <small>우리 팀 고객사 인물 · ★ = 오늘 짝(자리 하나 밀기)</small></label>
     <select id="c-to">${cr.list.map(r => `<option value="${esc(r.code)}" ${r.code === c.toRole ? 'selected' : ''}>${r.code === cr.suggest ? '★ ' : ''}${esc(r.person)} ${esc(r.title)} · ${esc(r.client)} &lt;${esc(r.addr)}&gt;</option>`).join('')}</select>
+    <label>참조 <small>(선택) 함께 알고 있어야 할 사람을 여러 명 고를 수 있어요</small></label><div id="c-cc" class="ccbox"></div>
     <label>메일 종류 <small>검토 요청이면 받는 분이 판정(보낼 수 있다/고쳐서 보내자/못 보낸다)을 붙여 답합니다</small></label>
     <div class="checks"><label><input type="radio" name="ck" value="review" ${c.kind === 'review' ? 'checked' : ''}>검토 요청</label><label><input type="radio" name="ck" value="plain" ${c.kind !== 'review' ? 'checked' : ''}>일반 메일 (질문·보고·회신)</label></div>
     <label>제목</label><input id="c-subject" value="${esc(c.subject)}">
     <label>본문 <small>${c.kind === 'review' ? '검토받을 글(예: 워크북 6-2 안내문 반영본)을 그대로 붙여 넣습니다' : '받는 분이 이 메일만 읽고 답할 수 있게 씁니다'}</small></label><textarea id="c-body" rows="18">${esc(c.body)}</textarea>
     <label>첨부 링크 <small>(선택) 홍보물·안내문 파일이 드라이브에 있으면 "제목 | https://..."</small></label><input id="c-files" value="${esc(c.files)}">
     <div class="actions"><button id="c-send">보내기</button><button class="ghost" id="c-cancel">취소</button><span class="sub" id="c-msg"></span></div>`;
+  const drawCc = () => {
+    c.cc = c.cc.filter(x => x !== c.toRole);
+    const chip = (val, name) => `<label><input type="checkbox" value="${esc(val)}" ${c.cc.indexOf(val) >= 0 ? 'checked' : ''}>${esc(name)}</label>`;
+    $('c-cc').innerHTML = `<div class="ccg"><b>고객사</b><div class="checks">${cr.list.filter(r => r.code !== c.toRole).map(r => chip(r.code, r.person + ' ' + r.title)).join('')}</div></div>
+      <div class="ccg"><b>㈜배움결</b><div class="checks">${(cr.mates || []).map(n => chip(n, n)).join('')}</div></div>`;
+    $('c-cc').querySelectorAll('input').forEach(i => i.onchange = () => { c.cc = Array.from($('c-cc').querySelectorAll('input:checked')).map(x => x.value); });
+  };
+  drawCc();
   const v = id => $(id).value;
   const keep = () => Object.assign(c, { toRole: v('c-to'), subject: v('c-subject'), body: v('c-body'), files: v('c-files') });
   ['c-subject', 'c-body', 'c-files'].forEach(id => $(id).addEventListener('input', keep));
   $('c-to').onchange = () => { const before = c.body, prev = cr.list.find(r => r.code === c.toRole), next = cr.list.find(r => r.code === v('c-to'));
-    keep(); if (prev && next && before.startsWith(prev.person + ' ' + prev.title + '님')) { c.body = before.replace(prev.person + ' ' + prev.title + '님', next.person + ' ' + next.title + '님'); $('c-body').value = c.body; } };
+    keep(); drawCc(); if (prev && next && before.startsWith(prev.person + ' ' + prev.title + '님')) { c.body = before.replace(prev.person + ' ' + prev.title + '님', next.person + ' ' + next.title + '님'); $('c-body').value = c.body; } };
   el.querySelectorAll('[name=ck]').forEach(x => x.onchange = () => {
     keep(); const before = c.kind; c.kind = x.value;
     if (c.body === tpl(curRole(), before)) c.body = tpl(curRole(), c.kind);
@@ -347,7 +361,7 @@ function drawCompose() {
   $('c-send').onclick = async () => {
     keep(); if (c.body.indexOf(PH) >= 0) { $('c-msg').textContent = '검토받을 글(안내문)을 붙여 넣어 주세요.'; return; }
     const b = $('c-send'); b.disabled = true; $('c-msg').textContent = '보내는 중…';
-    const r = await call({ action: 'mailSend', mail: { toRole: c.toRole, thread: c.thread, subject: c.subject, body: c.body, files: c.files } }).catch(e => ({ ok: false, error: String(e) }));
+    const r = await call({ action: 'mailSend', mail: { toRole: c.toRole, cc: c.cc, thread: c.thread, subject: c.subject, body: c.body, files: c.files } }).catch(e => ({ ok: false, error: String(e) }));
     b.disabled = false;
     if (!r.ok) { $('c-msg').textContent = r.error; return; }
     S.compose = null; S.folder = 'sent'; S.sel = r.id; await inbox(); open(r.id);
@@ -362,13 +376,14 @@ function replyForm(m) {
     <div id="r-rv" ${isReview ? '' : 'hidden'}><label>이유 <small>이 인물이라면 왜 그렇게 판단할까요?</small></label><textarea id="r-reason" rows="4" style="min-height:0"></textarea>
     <label>꼭 바꾸고 싶은 문장 하나 <small>원문 → 바꾼 문장</small></label><textarea id="r-change" rows="3" style="min-height:0"></textarea></div>
     <label>${isReview ? '하고 싶은 말 <small>(선택) 이 인물의 말투로 쓰는 메일 본문</small>' : '답장 <small>이 인물의 말투로</small>'}</label><textarea id="r-body" rows="${isReview ? 4 : 7}" style="min-height:0"></textarea>
+    ${m.cc ? `<div class="checks" style="margin-top:10px"><label><input type="checkbox" id="r-cc" checked>참조에도 함께 보내기: ${esc(m.cc)}</label></div>` : ''}
     <div class="actions"><button id="r-send">답장 보내기</button><button class="ghost" id="r-cancel">취소</button><span class="sub" id="r-msg"></span></div></div>`;
   box.querySelectorAll('[name=vd]').forEach(x => x.onchange = () => { $('r-rv').hidden = !box.querySelector('[name=vd]:checked').value; });
   box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('r-cancel').onclick = () => { S.replying = null; box.innerHTML = ''; };
   $('r-send').onclick = async () => {
     const vd = box.querySelector('[name=vd]:checked');
-    const reply = { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value };
+    const reply = { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value, cc: !!($('r-cc') && $('r-cc').checked) };
     const b = $('r-send'); b.disabled = true; $('r-msg').textContent = '보내는 중…';
     const r = await call({ action: 'mailReply', id: m.id, reply }).catch(e => ({ ok: false, error: String(e) }));
     b.disabled = false;
@@ -491,7 +506,7 @@ function xmails() {
   let h = `<p class="sub">학습자가 고객사 인물에게 보낸 메일과 역할 답장입니다. 맡은 학습자가 없거나 결석이면 여기서 그 인물로 대신 답장합니다. 🧪는 테스트 계정이 보낸 시험 메일이라 학습자에게 안 보입니다.</p>`;
   h += sends.length ? `<div class="scroll"><table><tr><th>보낸 때</th><th>팀</th><th>보낸 사람</th><th>받는 인물</th><th>역할 카드</th><th>답장</th><th></th></tr>` + sends.map(x => {
     const r = rmap[x.toRole] || {}, rp = reps(x.thread).filter(y => stamp(y) > stamp(x)), last = rp[rp.length - 1];
-    return `<tr><td style="white-space:nowrap">${md(x.date)} ${esc(x.time)}</td><td>${esc(x.team)}</td><td>${x.test ? '🧪 ' : ''}${esc(x.fromName || x.from)}</td><td>${esc((r.person || '') + ' ' + (r.title || ''))}</td>
+    return `<tr><td style="white-space:nowrap">${md(x.date)} ${esc(x.time)}</td><td>${esc(x.team)}</td><td>${x.test ? '🧪 ' : ''}${esc(x.fromName || x.from)}</td><td>${esc((r.person || '') + ' ' + (r.title || ''))}${x.cc ? `<br><small class="sub">참조: ${esc(x.cc)}</small>` : ''}</td>
       <td>${r.holder ? esc(r.holder) : '<span class="state">맡은 사람 없음</span>'}</td><td>${last ? `<span class="vd v${VERDICTS.indexOf(last.verdict)}">${esc(last.verdict || '답장함')}</span> <small class="sub">${esc(last.writer)}</small>` : '<span class="state">대기</span>'}</td>
       <td><button class="ghost small" data-xt="${esc(x.id)}">보기 · 대신 답장</button></td></tr>`; }).join('') + '</table></div>' : '<div class="box empty">아직 학습자가 보낸 메일이 없습니다.</div>';
   const miss = roles.filter(r => !r.holder);
@@ -506,7 +521,7 @@ function xthread(id) {
   const all = xs.filter(y => y.thread === x.thread).sort((a, b) => stamp(a) - stamp(b));
   let h = `<h2>오간 메일 <small class="sub" style="font-size:14px;font-weight:400">${esc(x.team)} · ${esc(x.fromName || x.from)} ↔ ${esc(x.to.replace(/ <.*$/, ''))}</small></h2>`;
   h += all.map(m => `<div class="pv" style="margin:10px 0"><div class="sub" style="font-size:13px">${esc(fullTime(m))} · ${m.kind === '보냄' ? '보냄: ' + esc(m.fromName || m.from) : '답장: ' + esc(m.from) + ' (쓴 사람 ' + esc(m.writer) + ')'}</div>
-    <h3 style="margin:4px 0 8px">${esc(m.subject)}</h3>${m.verdict ? reviewHtml(m) : ''}<div class="body">${renderBody(m.body)}</div></div>`).join('');
+    ${m.cc ? `<div class="sub" style="font-size:13px">참조: ${esc(m.cc)}</div>` : ''}<h3 style="margin:4px 0 8px">${esc(m.subject)}</h3>${m.verdict ? reviewHtml(m) : ''}<div class="body">${renderBody(m.body)}</div></div>`).join('');
   const last = all.filter(y => y.kind === '보냄').pop();
   h += `<div class="actions"><button id="xr">이 인물로 대신 답장</button></div><div id="replyBox"></div>`;
   $('xt').innerHTML = h;
@@ -516,7 +531,7 @@ function xthread(id) {
     replyForm(last);
     $('r-send').onclick = async () => {
       const box = $('replyBox'), vd = box.querySelector('[name=vd]:checked');
-      const r = await call({ action: 'mailReply', id: last.id, reply: { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value } });
+      const r = await call({ action: 'mailReply', id: last.id, reply: { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value, cc: !!($('r-cc') && $('r-cc').checked) } });
       if (!r.ok) { $('r-msg').textContent = r.error; return; }
       await staff('대신 답장을 보냈어요.'); S.tab = 'x'; xthread(id);
     };

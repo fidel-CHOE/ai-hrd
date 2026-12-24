@@ -52,7 +52,7 @@ const H = {
   MAIL: ['번호', '날짜', '시각(HH:mm)', '받는 사람(전체·팀·이름, 쉼표)', '보낸 사람', '보낸 주소', '참조', '제목', '본문', '첨부(줄마다 제목 | 링크)', '강사 메모(학습자 안 봄)', '마지막 수정'],
   MAILREAD: ['키', '번호', '이름', '팀', '처음 연 시각'],
   ROLES: ['역할번호', '인물', '직함', '고객사', '위탁 팀(이 고객사 일을 맡은 팀)', '역할 맡은 팀', '주소(가상)', '역할 카드 가진 학습자(이름, 명단과 같게)'],
-  MAILX: ['번호', '스레드', '보낸시각', '종류(보냄/답장)', '쓴 사람(학습자 이름)', '보낸 역할', '받는 학습자', '받는 역할', '제목', '본문', '판정', '이유', '바꾸고 싶은 문장', '첨부', '팀(위탁 팀)', '시험(테스트 계정 = Y)']
+  MAILX: ['번호', '스레드', '보낸시각', '종류(보냄/답장)', '쓴 사람(학습자 이름)', '보낸 역할', '받는 학습자', '받는 역할', '제목', '본문', '판정', '이유', '바꾸고 싶은 문장', '첨부', '팀(위탁 팀)', '시험(테스트 계정 = Y)', '참조(역할번호 · 학습자 이름)']
 };
 /** 주차별 상호평가: 그 주 마지막 수업일. 12/28~31 주(수업 이틀)는 1/8에 합칩니다. 설정 PEER_DATES로 바꿀 수 있습니다 */
 const PEER_DEFAULT = ['2026-12-24', '2027-01-08', '2027-01-15', '2027-01-22'];
@@ -1331,12 +1331,14 @@ function clientRoles_(all, me, team) {
   const held = all.find(r => sameName_(r.holder, me));
   const k = held ? roleNo_(held.code) : 1, n = mine.length || 4;
   const want = (k % n) + 1, sug = mine.find(r => roleNo_(r.code) === want) || mine[0];
-  return { list: mine.map(r => ({ code: r.code, person: r.person, title: r.title, client: r.client, addr: r.addr })), suggest: sug ? sug.code : '' };
+  return { list: mine.map(r => ({ code: r.code, person: r.person, title: r.title, client: r.client, addr: r.addr })), suggest: sug ? sug.code : '',
+    mates: members_(team).filter(n => !sameName_(n, me)) };
 }
 function mailxRows_() {
   return rows_(SH.MAILX).filter(r => r[0]).map(r => ({ id: String(r[0]), thread: String(r[1] || r[0]), at: iso_(r[2]), kind: String(r[3]),
     fromName: String(r[4] || ''), fromRole: String(r[5] || ''), toName: String(r[6] || ''), toRole: String(r[7] || ''), subject: String(r[8] || ''),
-    body: String(r[9] || ''), verdict: String(r[10] || ''), reason: String(r[11] || ''), change: String(r[12] || ''), files: mailFiles_(r[13]), team: String(r[14] || ''), test: String(r[15] || '') === 'Y' }));
+    body: String(r[9] || ''), verdict: String(r[10] || ''), reason: String(r[11] || ''), change: String(r[12] || ''), files: mailFiles_(r[13]), team: String(r[14] || ''), test: String(r[15] || '') === 'Y',
+    cc: String(r[16] || '').split(',').map(x => x.trim()).filter(Boolean) }));
 }
 /** 화면에 보낼 모양: 역할이 보낸 것이면 인물 이름·주소, 학습자가 보낸 것이면 학습자 이름 */
 function mailxView_(x, roleMap, read) {
@@ -1345,7 +1347,8 @@ function mailxView_(x, roleMap, read) {
   return { id: x.id, thread: x.thread, kind: x.kind, x: true, date: ts.slice(0, 10), time: ts.slice(11), at: x.at,
     from: fr ? fr.person + ' ' + fr.title : x.fromName, fromAddr: fr ? fr.addr : '㈜배움결 과정개발팀', fromRole: x.fromRole, fromClient: fr ? fr.client : '',
     to: tr ? tr.person + ' ' + tr.title + ' <' + tr.addr + '>' : x.toName, toName: x.toName, toRole: x.toRole, toClient: tr ? tr.client : '',
-    subject: x.subject, body: x.body, verdict: x.verdict, reason: x.reason, change: x.change, files: x.files, team: x.team, test: x.test, read: read ? (read[x.id] || '') : '' };
+    subject: x.subject, body: x.body, verdict: x.verdict, reason: x.reason, change: x.change, files: x.files, team: x.team, test: x.test, ccList: x.cc,
+    cc: x.cc.map(c => roleMap[c] ? roleMap[c].person + ' ' + roleMap[c].title + '(' + roleMap[c].client + ')' : c).join(', '), read: read ? (read[x.id] || '') : '' };
 }
 const VERDICTS = ['보낼 수 있다', '고쳐서 보내자', '못 보낸다'];
 
@@ -1356,10 +1359,13 @@ function mailxForLearner_(me, team, read, test) {
   const myRoles = all.filter(r => sameName_(r.holder, me)).map(r => r.code);
   const v = x => mailxView_(x, map, read);
   const replied = {}; rows.filter(x => x.kind === '답장').forEach(x => { replied[x.thread] = (replied[x.thread] || []).concat([v(x)]); });
+  /* 참조로 받은 메일은 cced: true. 역할 메일함은 box = 어느 인물의 메일함인지 */
+  const ccMe = x => x.cc.some(c => !map[c] && sameName_(c, me)) && !sameName_(x.toName, me) && !sameName_(x.fromName, me);
   return {
-    inboxX: rows.filter(x => x.kind === '답장' && sameName_(x.toName, me)).map(v),
+    inboxX: rows.filter(x => (x.kind === '답장' && sameName_(x.toName, me)) || ccMe(x)).map(x => Object.assign(v(x), { cced: ccMe(x) })),
     sent: rows.filter(x => sameName_(x.fromName, me)).map(v),
-    roleBox: rows.filter(x => x.kind === '보냄' && myRoles.indexOf(x.toRole) >= 0).map(x => Object.assign(v(x), { replies: replied[x.thread] || [] })),
+    roleBox: [].concat.apply([], myRoles.map(c => rows.filter(x => (x.kind === '보냄' && x.toRole === c) || (x.cc.indexOf(c) >= 0 && x.fromRole !== c))
+      .map(x => x.kind === '보냄' && x.toRole === c ? Object.assign(v(x), { box: c, replies: replied[x.thread] || [] }) : Object.assign(v(x), { box: c, cced: true, replies: [] })))),
     myRoles: myRoles.map(c => ({ code: c, person: map[c].person, title: map[c].title, client: map[c].client, addr: map[c].addr })),
     clientRoles: clientRoles_(all, me, team)
   };
@@ -1372,10 +1378,13 @@ function mailSend_(b) {
   if (!cr.list.some(r => r.code === m.toRole)) return { ok: false, error: '받는 사람을 우리 고객사 인물 중에서 골라 주세요.' };
   if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
   if (String(m.body || '').trim().length < 10) return { ok: false, error: '본문(안내문)을 붙여 넣어 주세요.' };
+  /* 참조: 우리 고객사 인물(역할번호)과 우리 팀 학습자(이름)만. 받는 사람과 나는 뺍니다 */
+  const can = cr.list.map(r => r.code).concat(cr.mates);
+  const cc = (Array.isArray(m.cc) ? m.cc : []).map(String).filter((c, i, arr) => c !== m.toRole && can.indexOf(c) >= 0 && arr.indexOf(c) === i);
   rolesHead_();
   const id = newId_('X'), thread = String(m.thread || '') || id;
   sheet_(SH.MAILX).appendRow([id, thread, new Date(), '보냄', me, '', '', m.toRole, String(m.subject).trim().slice(0, 200), String(m.body).slice(0, 20000),
-    '', '', '', String(m.files || '').slice(0, 2000), team, w.test ? 'Y' : '']);
+    '', '', '', String(m.files || '').slice(0, 2000), team, w.test ? 'Y' : '', cc.join(', ')]);
   const to = all.find(r => r.code === m.toRole);
   if (!w.test) MAIL_ALERT = ':envelope_with_arrow: ' + (to.holdTeam ? to.holdTeam + ' · ' : '') + to.person + ' ' + to.title + '(' + to.client + ') 앞으로 새 메일이 왔어요. 보낸 팀: ' + team + ' → ' + SITE + '/mail/';
   return { ok: true, id: id };
@@ -1396,7 +1405,7 @@ function mailReply_(b) {
   rolesHead_();
   const id = newId_('X'), subj = /^RE:/i.test(orig.subject) ? orig.subject : 'RE: ' + orig.subject;
   sheet_(SH.MAILX).appendRow([id, orig.thread, new Date(), '답장', s ? '(강사) ' + s.name : w.name, orig.toRole, orig.fromName, '', subj.slice(0, 200),
-    String(r.body || '').slice(0, 10000), r.verdict, String(r.reason || '').slice(0, 2000), String(r.change || '').slice(0, 2000), '', orig.team, orig.test || w.test ? 'Y' : '']);
+    String(r.body || '').slice(0, 10000), r.verdict, String(r.reason || '').slice(0, 2000), String(r.change || '').slice(0, 2000), '', orig.team, orig.test || w.test ? 'Y' : '', r.cc === true ? orig.cc.join(', ') : '']);
   if (!(orig.test || w.test)) MAIL_ALERT = ':mailbox_with_mail: ' + orig.team + '이 보낸 메일에 ' + (role ? role.person + ' ' + role.title + '(' + role.client + ')' : '고객사') + ' 답장이 왔어요 → ' + SITE + '/mail/';
   return { ok: true, id: id };
 }

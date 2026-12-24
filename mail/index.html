@@ -98,6 +98,8 @@ textarea{min-height:120px;line-height:1.6}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0 12px}
 .checks{display:flex;gap:6px;flex-wrap:wrap}.checks label{display:flex;gap:6px;align-items:center;font-weight:500;margin:0;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--paper);cursor:pointer}
 .checks input{width:auto}
+.ccbox{display:grid;gap:6px}.ccg{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:start}.ccg>b{font-size:13px;color:var(--sub);padding-top:7px}
+@media (max-width:760px){.ccg{grid-template-columns:1fr;gap:3px}}
 .actions{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media (max-width:900px){.two{grid-template-columns:1fr}}
@@ -114,5 +116,5 @@ textarea{min-height:120px;line-height:1.6}
 
 <script src="/assets/site.js?v=20261222b"></script>
 <script src="seed.js?v=20261222b"></script>
-<script src="app.js?v=20261222b"></script>
+<script src="app.js?v=20261224a"></script>
 </body></html>
