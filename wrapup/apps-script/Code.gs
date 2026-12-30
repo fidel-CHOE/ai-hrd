@@ -34,7 +34,7 @@
 const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 /** 배포한 코드의 판. 웹 앱 주소를 브라우저로 열면 보입니다. Code.gs를 고칠 때마다 올립니다. */
-const VERSION = '2026-12-24-4 (둘러보기 계정)';
+const VERSION = '2026-12-30-1 (메일 이미지)';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
   DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단',
   PEER: '상호평가', PEERG: '상호평가_팀원', MAIL: '메일', MAILREAD: '메일읽음', ROLES: '역할', MAILX: '주고받은메일' };
@@ -299,9 +299,9 @@ function doGet(e) {
 
 /** 시트에 쓰지 않는 요청. 줄을 서지 않고 동시에 처리합니다. 시트에 쓰는 기능은 여기에 넣지 마세요. */
 const READ_ACTIONS = ['me', 'team', 'staff', 'admin', 'hub', 'hubAdmin', 'driveList', 'driveInfo', 'subs',
-  'growth', 'growthAll', 'peer', 'peerAll', 'mail', 'mailAll', 'testPeople'];
-/** 쓰지만 전체 줄을 서지 않는 요청: login은 자기 행의 칸만 고치고, submit은 폴더를 만들 때만 스스로 잠급니다. */
-const NO_LOCK_ACTIONS = READ_ACTIONS.concat(['login', 'submit']);
+  'growth', 'growthAll', 'peer', 'peerAll', 'mail', 'mailAll', 'mailImg', 'testPeople'];
+/** 쓰지만 전체 줄을 서지 않는 요청: login은 자기 행의 칸만 고치고, submit · mailImgAdd는 폴더를 만들 때만 스스로 잠급니다. */
+const NO_LOCK_ACTIONS = READ_ACTIONS.concat(['login', 'submit', 'mailImgAdd']);
 const BUSY = '지금 저장이 몰려 있어요. 잠시 뒤에 다시 눌러 주세요.';
 
 /** 화면은 Content-Type: text/plain 으로 JSON을 보냅니다(브라우저 사전 요청을 피하려고). */
@@ -339,7 +339,7 @@ function action_(name) {
       growth: growth_, growthSave: growthSave_, growthAll: growthAll_,
       peer: peer_, peerSave: peerSave_, peerAll: peerAll_, peerReview: peerReview_,
       mail: mail_, mailRead: mailRead_, mailAll: mailAll_, mailSave: mailSave_, mailDelete: mailDelete_,
-      mailSend: mailSend_, mailReply: mailReply_
+      mailSend: mailSend_, mailReply: mailReply_, mailImgAdd: mailImgAdd_, mailImg: mailImg_
   }[name];
 }
 
@@ -658,7 +658,7 @@ function testClear_(b) {
     const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
     if (!s || s.getLastRow() < 2) return;
     const v = s.getDataRange().getValues();
-    for (let i = v.length - 1; i >= 1; i--) if (hit(v[i])) { s.deleteRow(i + 1); if (name === SH.MAILX) n++; }
+    for (let i = v.length - 1; i >= 1; i--) if (hit(v[i])) { if (name === SH.MAILX) mailImgTrash_(v[i][9]); s.deleteRow(i + 1); if (name === SH.MAILX) n++; }
   });
   return { ok: true, removed: n };
 }
@@ -667,7 +667,7 @@ function testClear_(b) {
 /* 다른 강사·이해관계자에게 사이트를 보여 주는 계정. 테스트 계정처럼 날짜와 학습자를 바꿔 보지만, 아래 OBS_ACTIONS 밖의 요청은 모두 거절합니다.
  * 새 기능을 만들면 여기에 넣기 전까지 둘러보기 계정에는 막혀 있습니다. 시트에 쓰는 기능은 넣지 마세요.
  * 응답은 obsOut_을 거쳐 나갑니다: 학습자·운영진 이름을 가리고(OBS_REAL_NAMES), 파일 링크를 뺍니다(OBS_LINKS). 팀코드는 Gate·모의 신고에 쓸 수 있어 늘 뺍니다. */
-const OBS_ACTIONS = ['me', 'hub', 'team', 'subs', 'growth', 'peer', 'mail', 'testPeople', 'testSet'];
+const OBS_ACTIONS = ['me', 'hub', 'team', 'subs', 'growth', 'peer', 'mail', 'mailImg', 'testPeople', 'testSet'];
 const OBS_NO = '둘러보기 계정이라 보기만 할 수 있어요. 저장되지 않았습니다.';
 
 function obsAcct_() {
@@ -687,6 +687,10 @@ function observe_(b) {
   if (OBS_ACTIONS.indexOf(b.action) < 0) return { ok: false, readonly: true, error: OBS_NO };
   READ_MEMO = {};
   const q = { action: b.action, token: b.token, asDate: b.asDate };
+  if (b.action === 'mailImg') {   // 캡처 속 이름은 가릴 수 없어서 파일 링크와 같은 설정을 따릅니다
+    if (config_().OBS_LINKS !== 'Y') return { ok: false, readonly: true, error: '🖼 이미지 (둘러보기 계정에서는 보이지 않아요)' };
+    q.ids = b.ids;
+  }
   if (b.action === 'testSet') {
     if (!b.name) return { ok: false, readonly: true, error: OBS_NO };   // 팀만 바꾸기는 테스트 계정 설정을 고치므로 막습니다
     q.name = obsReal_(b.name);
@@ -722,7 +726,7 @@ function obsOut_(out) {
     return links ? s : s.replace(/https?:\/\/[^\s)<>"'\]]+/g, u => u.indexOf(SITE) === 0 ? u : '(링크 가림)');
   };
   const walk = (v, k) => {
-    if (typeof v === 'string') return k === 'token' ? v : k === 'teamCode' ? '' : k === 'url' && !links ? '' : text(v);
+    if (typeof v === 'string') return k === 'token' || k === 'img' ? v : k === 'teamCode' ? '' : k === 'url' && !links ? '' : text(v);
     if (Array.isArray(v)) return v.map(x => walk(x, ''));
     if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(x => { o[x] = walk(v[x], x); }); return o; }
     return v;
@@ -1457,6 +1461,57 @@ function mailxForLearner_(me, team, read, test) {
     myRoles: myRoles.map(c => ({ code: c, person: map[c].person, title: map[c].title, client: map[c].client, addr: map[c].addr })),
     clientRoles: clientRoles_(all, me, team)
   };
+}
+/* ---------- 메일 본문 이미지 ---------- */
+/* 본문에는 [[이미지:파일ID]]만 남고, 그림은 제출 폴더 안 '메일 이미지' 폴더에 비공개로 둡니다(링크 공유 안 함).
+ * 보여 줄 때는 이 폴더에 있는 파일만, 로그인한 사람에게만 보냅니다. */
+const IMG_MAX_BYTES = 3 * 1048576;
+function mailImgFolder_(make) {
+  const p = PropertiesService.getScriptProperties(), get = () => {
+    const id = p.getProperty('MAIL_IMG_FOLDER');
+    if (!id) return null;
+    try { const f = DriveApp.getFolderById(id); return f.isTrashed() ? null : f; } catch (e) { return null; }
+  };
+  return get() || (make ? withLock_(() => {
+    const f = get() || submitRoot_().createFolder('메일 이미지');
+    p.setProperty('MAIL_IMG_FOLDER', f.getId());
+    return f;
+  }) : null);
+}
+/** 메일 이미지 폴더에 있는 파일만 돌려줍니다. 다른 드라이브 파일의 ID가 와도 열지 않습니다. */
+function mailImgFile_(id, folder) {
+  if (!folder || !/^[\w-]{10,80}$/.test(String(id))) return null;
+  try {
+    const f = DriveApp.getFileById(String(id)), ps = f.getParents();
+    while (ps.hasNext()) if (ps.next().getId() === folder.getId()) return f.isTrashed() ? null : f;
+  } catch (e) { }
+  return null;
+}
+function mailImgAdd_(b) {
+  const a = who_(b.token);
+  if (!a) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+  const m = String(b.data || '').match(/^data:image\/(png|jpeg);base64,([\w+\/=]+)$/);
+  if (!m) return { ok: false, error: 'PNG나 JPG 이미지만 넣을 수 있습니다.' };
+  if (m[2].length * 3 / 4 > IMG_MAX_BYTES) return { ok: false, error: '이미지가 3MB보다 큽니다. 잘라서 넣어 주세요.' };
+  const name = Utilities.formatDate(new Date(), TZ, 'yyyyMMdd_HHmmss') + '_' + safeName_(a.name) + (m[1] === 'png' ? '.png' : '.jpg');
+  const f = mailImgFolder_(true).createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), 'image/' + m[1], name));
+  return { ok: true, id: f.getId() };
+}
+function mailImg_(b) {
+  if (!who_(b.token)) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
+  const folder = mailImgFolder_(false), imgs = {};
+  (Array.isArray(b.ids) ? b.ids : []).slice(0, 20).forEach(id => {
+    const f = mailImgFile_(id, folder);
+    if (f) { const x = f.getBlob(); imgs[id] = { img: 'data:' + x.getContentType() + ';base64,' + Utilities.base64Encode(x.getBytes()) }; }
+  });
+  return { ok: true, imgs: imgs };
+}
+/** 시험 메일을 지울 때 그 안의 그림도 휴지통으로 */
+function mailImgTrash_(body) {
+  const ids = String(body || '').match(/\[\[이미지:[\w-]+\]\]/g);
+  if (!ids) return;
+  const folder = mailImgFolder_(false);
+  ids.forEach(x => { const f = mailImgFile_(x.slice(6, -2), folder); if (f) f.setTrashed(true); });
 }
 function mailSend_(b) {
   const L = learner_(b);

@@ -95,6 +95,16 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 3px}
 label small{font-weight:400;color:var(--sub)}
 input,select,textarea{width:100%;font:inherit;font-size:14.5px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
 textarea{min-height:120px;line-height:1.6}
+/* 본문 이미지: 쓰는 칸 · 보는 화면 · 크게 보기 */
+.ed{width:100%;font-size:14.5px;line-height:1.6;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.ed:focus{outline:2px solid #5B76C8;outline-offset:-1px}
+.edbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:13px}
+.mimg{display:block;max-width:100%;height:auto;margin:8px 0;border:1px solid var(--line);border-radius:8px;cursor:zoom-in}
+.mimg:not([src]){min-height:56px;padding:14px;color:var(--sub);font-size:13.5px;background:var(--bg);cursor:default}
+.ed .mimg{max-height:360px;cursor:default}.mimg.up{opacity:.5}
+.imgbig{position:fixed;inset:0;z-index:60;background:#000c;display:grid;place-items:center;overflow:auto;padding:24px;cursor:zoom-out}
+.imgbig img{max-width:100%;border-radius:6px;background:#fff}
+.imgbig button{position:fixed;top:12px;right:16px;font-size:22px;padding:2px 14px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0 12px}
 .checks{display:flex;gap:6px;flex-wrap:wrap}.checks label{display:flex;gap:6px;align-items:center;font-weight:500;margin:0;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--paper);cursor:pointer}
 .checks input{width:auto}
@@ -116,5 +126,6 @@ textarea{min-height:120px;line-height:1.6}
 
 <script src="/assets/site.js?v=20261224a"></script>
 <script src="seed.js?v=20261222b"></script>
-<script src="app.js?v=20261224d"></script>
+<script src="img.js?v=20261230a"></script>
+<script src="app.js?v=20261230a"></script>
 </body></html>

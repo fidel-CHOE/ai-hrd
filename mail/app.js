@@ -38,9 +38,9 @@ async function call(body) {
   return demo(body);
 }
 
-/* ---------- 본문 그리기: 빈 줄 = 문단, "> " 줄 = 전달·인용, **굵게**, https 링크 ---------- */
+/* ---------- 본문 그리기: 빈 줄 = 문단, "> " 줄 = 전달·인용, **굵게**, https 링크, [[이미지:번호]](img.js) ---------- */
 function inline(s) {
-  return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  return imgTags(esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'));
 }
 function paras(lines) {
   const out = []; let cur = [];
@@ -61,7 +61,7 @@ function renderBody(text) {
   });
   return blocks.map(b => b.q ? `<blockquote>${renderBody(b.lines.join('\n'))}</blockquote>` : paras(b.lines)).join('');
 }
-const snippet = text => String(text || '').split('\n').filter(l => !/^>/.test(l) && l.trim() && !/^--$/.test(l.trim())).join(' ').replace(/\*\*/g, '').slice(0, 110);
+const snippet = text => String(text || '').split('\n').filter(l => !/^>/.test(l) && l.trim() && !/^--$/.test(l.trim())).join(' ').replace(/\*\*/g, '').replace(IMG_RE, '🖼 이미지').slice(0, 110);
 /** 링크가 비어 있으면(둘러보기 계정) 제목만 보입니다 */
 const fileTag = f => f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">📎 <b>${esc(f.title)}</b></a>` : `<span>📎 ${esc(f.title)}</span>`;
 const filesOf = v => Array.isArray(v) ? v : String(v || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => {
@@ -356,7 +356,7 @@ function drawCompose() {
     c.cc = c.cc.filter(x => x !== c.toRole);
     ccPicker($('c-cc'), cr.list.filter(r => r.code !== c.toRole), cr.mates, c.cc, v => { c.cc = v; });
   };
-  drawCc();
+  drawCc(); imgEditor($('c-body'));
   const v = id => $(id).value;
   const keep = () => Object.assign(c, { toRole: v('c-to'), subject: v('c-subject'), body: v('c-body'), files: v('c-files') });
   ['c-subject', 'c-body', 'c-files'].forEach(id => $(id).addEventListener('input', keep));
@@ -371,11 +371,20 @@ function drawCompose() {
   $('c-send').onclick = async () => {
     keep(); if (c.body.indexOf(PH) >= 0) { $('c-msg').textContent = '검토받을 글(안내문)을 붙여 넣어 주세요.'; return; }
     const b = $('c-send'); b.disabled = true; $('c-msg').textContent = '보내는 중…';
+    if ((await imgReady()).includes(false)) { b.disabled = false; $('c-msg').textContent = '넣지 못한 이미지가 있어요. 본문을 확인하고 다시 보내 주세요.'; return; }
+    keep();
     const r = await call({ action: 'mailSend', mail: { toRole: c.toRole, cc: c.cc, thread: c.thread, subject: c.subject, body: c.body, files: c.files } }).catch(e => ({ ok: false, error: String(e) }));
     b.disabled = false;
     if (!r.ok) { $('c-msg').textContent = r.error; return; }
     S.compose = null; S.folder = 'sent'; S.sel = r.id; await inbox(); open(r.id);
   };
+}
+/** 답장에 넣은 이미지가 다 올라갈 때까지 기다립니다 */
+async function replyImgs() {
+  const b = $('r-send'); b.disabled = true; $('r-msg').textContent = '보내는 중…';
+  const ok = !(await imgReady()).includes(false); b.disabled = false;
+  $('r-msg').textContent = ok ? '' : '넣지 못한 이미지가 있어요. 답장을 확인하고 다시 보내 주세요.';
+  return ok;
 }
 /* 역할 답장: 판정 · 이유 · 바꾸고 싶은 문장(= 워크북 7-1 검토 카드) + 하고 싶은 말 */
 function replyForm(m) {
@@ -388,12 +397,14 @@ function replyForm(m) {
     <label>꼭 바꾸고 싶은 문장 하나 <small>원문 → 바꾼 문장</small></label><textarea id="r-change" rows="3" style="min-height:0"></textarea></div>
     <label>${isReview ? '하고 싶은 말 <small>(선택) 이 인물의 말투로 쓰는 메일 본문</small>' : '답장 <small>이 인물의 말투로</small>'}</label><textarea id="r-body" rows="${isReview ? 4 : 7}" style="min-height:0"></textarea>
     <div class="actions"><button id="r-send">답장 보내기</button><button class="ghost" id="r-cancel">취소</button><span class="sub" id="r-msg"></span></div></div>`;
+  imgEditor($('r-body'));
   S.replyCc = (m.ccList || []).slice();
   if (m.ccOpts) ccPicker($('r-cc'), m.ccOpts.roles, m.ccOpts.mates, S.replyCc, v => { S.replyCc = v; });
   box.querySelectorAll('[name=vd]').forEach(x => x.onchange = () => { $('r-rv').hidden = !box.querySelector('[name=vd]:checked').value; });
   box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('r-cancel').onclick = () => { S.replying = null; box.innerHTML = ''; };
   $('r-send').onclick = async () => {
+    if (!await replyImgs()) return;
     const vd = box.querySelector('[name=vd]:checked');
     const reply = { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value, cc: m.ccOpts ? S.replyCc : !!m.cc };
     const b = $('r-send'); b.disabled = true; $('r-msg').textContent = '보내는 중…';
@@ -466,6 +477,7 @@ function write() {
     <label>강사 메모 <small>학습자에게 안 보입니다</small></label><input id="f-note" value="${esc(e.note || '')}">
     <div class="actions"><button id="f-save">${e.id ? '고친 내용 저장' : '예약해 두기'}</button><button class="ghost" id="f-cancel">취소</button>${e.id ? '<button class="danger" id="f-del" style="margin-left:auto">이 메일 지우기</button>' : ''}<span id="f-msg" class="sub"></span></div>
   </div><div><label>미리 보기</label><div class="pv" id="f-pv"></div></div></div>`;
+  imgEditor($('f-body'));
   const v = id => $(id).value;
   const collect = () => {
     const to = [...$('pane').querySelectorAll('[data-to]:checked')].map(x => x.dataset.to).concat(v('f-names').split(/[,，]/).map(x => x.trim()).filter(Boolean));
@@ -478,7 +490,9 @@ function write() {
   $('f-preset').onchange = () => { const s = SENDERS[$('f-preset').value]; if (s) { $('f-from').value = s[0]; $('f-addr').value = s[1]; } pv(); };
   $('f-cancel').onclick = () => { S.edit = null; S.tab = 'list'; staff(); };
   $('f-save').onclick = async () => {
-    const m = collect(), b = $('f-save'); b.disabled = true; $('f-msg').textContent = '저장 중…';
+    const b = $('f-save'); b.disabled = true; $('f-msg').textContent = '저장 중…';
+    if ((await imgReady()).includes(false)) { b.disabled = false; $('f-msg').textContent = '넣지 못한 이미지가 있어요. 본문을 확인하고 다시 저장해 주세요.'; return; }
+    const m = collect();
     const r = await call({ action: 'mailSave', mail: m }).catch(err => ({ ok: false, error: String(err) }));
     b.disabled = false;
     if (!r.ok) { $('f-msg').textContent = r.error; return; }
@@ -542,6 +556,7 @@ function xthread(id) {
     S.folder = 'staff';
     replyForm(last);
     $('r-send').onclick = async () => {
+      if (!await replyImgs()) return;
       const box = $('replyBox'), vd = box.querySelector('[name=vd]:checked');
       const r = await call({ action: 'mailReply', id: last.id, reply: { verdict: vd ? vd.value : '', reason: $('r-reason').value, change: $('r-change').value, body: $('r-body').value, cc: last.ccOpts ? S.replyCc : !!last.cc } });
       if (!r.ok) { $('r-msg').textContent = r.error; return; }
