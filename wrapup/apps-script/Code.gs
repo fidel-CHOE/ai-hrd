@@ -34,7 +34,7 @@
 const TZ = 'Asia/Seoul';
 const SITE = 'https://ai-hrd.visioncampus.co.kr';
 /** 배포한 코드의 판. 웹 앱 주소를 브라우저로 열면 보입니다. Code.gs를 고칠 때마다 올립니다. */
-const VERSION = '2026-12-30-2 (위탁사에게 보내기)';
+const VERSION = '2026-12-31-1 (고객사 안에서 보내기)';
 const SH = { CFG: '설정', TEAMS: '팀', ROSTER: '명단', STAFF: '운영진', DAYS: '일정', ENTRIES: '기록', TEAMDAY: '팀합의',
   DECISIONS: '결정', COMMENTS: '코멘트', MATERIALS: '자료', SUBMIT: '제출', GROWTH: '성장진단',
   PEER: '상호평가', PEERG: '상호평가_팀원', MAIL: '메일', MAILREAD: '메일읽음', ROLES: '역할', MAILX: '주고받은메일' };
@@ -1364,7 +1364,7 @@ function mailAll_(b) {
   const days = days_().map(d => ({ date: d.date, title: d.title }));
   return { ok: true, who: s.name, admin: s.admin, roster: roster, days: days, now: Date.now(),
     mails: mails_().sort((x, y) => x.at - y.at), reads: mailReads_().map(x => ({ id: x.id, name: x.name, at: x.at })),
-    roles: roles_(), mailx: (function () { const map = {}; roles_().forEach(r => { map[r.code] = r; }); return mailxRows_().map(x => Object.assign(mailxView_(x, map, null), { writer: x.fromName }, x.kind === '보냄' && x.toRole ? { ccOpts: replyCc_(roles_(), x) } : {})); })() };
+    roles: roles_(), mailx: (function () { const map = {}; roles_().forEach(r => { map[r.code] = r; }); return mailxRows_().map(x => Object.assign(mailxView_(x, map, null), { writer: x.fromName }, x.kind === '보냄' && x.toRole && !x.fromRole ? { ccOpts: replyCc_(roles_(), x) } : {})); })() };
 }
 function mailSave_(b) {
   const s = staffOf_(b);
@@ -1397,6 +1397,7 @@ function mailDelete_(b) {
  * 다른 과정·차수에서 쓸 때는 '역할' 탭의 인물·위탁 팀·카드 가진 학습자만 바꾸면 됩니다. 맡은 학습자가 비었거나 결석이면 강사 화면에서 대신 답합니다.
  * 거꾸로 역할 카드를 가진 학습자는 그 인물로 위탁 팀 전체나 담당자 한 사람에게 먼저 메일을 보낼 수 있고, 위탁 팀 안에서 팀원끼리도 보냅니다.
  *   이런 메일은 종류 '보냄', 받는 역할은 빈칸, 받는 학습자 칸에 팀 이름(팀 전체) 또는 학습자 이름이 들어갑니다. 고객사가 보냈으면 보낸 역할도 있습니다.
+ * 고객사 인물끼리(예: 선정위원회 품의서)도 보냅니다. 보낸 역할이 있고, 받는 역할이 있거나 받는 학습자 칸이 고객사 이름(전체)입니다. 위탁 팀에는 안 보입니다.
  * 받을 인물 추천 = 자리 하나 밀기: 내가 가진 역할 카드 번호가 k면 내 고객사의 k+1번 인물(4번 다음은 1번). */
 
 function rolesHead_() {
@@ -1425,12 +1426,17 @@ function clientRoles_(all, me, team) {
 }
 /** 고객사 인물이 먼저 보낼 때: 받을 위탁 팀과 그 팀 학습자, 참조로 고를 같은 고객사 인물 */
 function agency_(all, role) {
-  return { team: role.team, mates: role.team ? members_(role.team) : [],
+  return { team: role.team, inner: role.client, mates: role.team ? members_(role.team) : [],
     roles: all.filter(r => r.team === role.team && r.code !== role.code).sort((p, q) => roleNo_(p.code) - roleNo_(q.code)).map(r => ({ code: r.code, person: r.person, title: r.title })) };
 }
 /** 위탁사 학습자에게 온 메일인가: 팀 전체 앞이면 쓴 사람만 빼고 그 팀 모두 */
 function toAgency_(x, me, team) {
   return x.kind === '보냄' && !x.toRole && (sameName_(x.toName, me) || (!!x.toName && x.toName === x.team && x.team === team && !sameName_(x.fromName, me)));
+}
+/** 같은 고객사 전체에게 온 메일인가(쓴 인물은 뺌) */
+function toInner_(x, role, map) {
+  const fr = map[x.fromRole];
+  return x.kind === '보냄' && !!fr && !x.toRole && fr.code !== role.code && fr.team === role.team && !!x.toName && x.toName === fr.client;
 }
 /** 답장에서 고를 수 있는 참조: 그 고객사의 다른 인물과, 메일을 보낸 위탁 팀 학습자(보낸 사람은 받는 사람이라 뺌) */
 function replyCc_(all, x) {
@@ -1467,8 +1473,9 @@ function mailxForLearner_(me, team, read, test) {
   return {
     inboxX: rows.filter(x => (x.kind === '답장' && sameName_(x.toName, me)) || toAgency_(x, me, team) || ccMe(x)).map(x => Object.assign(v(x), { cced: ccMe(x) })),
     sent: rows.filter(x => sameName_(x.fromName, me)).map(v),
-    roleBox: [].concat.apply([], myRoles.map(c => rows.filter(x => (x.kind === '보냄' && x.toRole === c) || (x.cc.indexOf(c) >= 0 && x.fromRole !== c))
-      .map(x => x.kind === '보냄' && x.toRole === c ? Object.assign(v(x), { box: c, replies: (replied[x.thread] || []).filter(y => sameName_(y.toName, x.fromName)), ccOpts: replyCc_(all, x) }) : Object.assign(v(x), { box: c, cced: true, replies: [] })))),
+    roleBox: [].concat.apply([], myRoles.map(c => rows.filter(x => (x.kind === '보냄' && x.toRole === c) || toInner_(x, map[c], map) || (x.cc.indexOf(c) >= 0 && x.fromRole !== c))
+      .map(x => x.kind === '보냄' && x.fromRole && (x.toRole === c || toInner_(x, map[c], map)) ? Object.assign(v(x), { box: c, replies: [] })
+        : x.kind === '보냄' && x.toRole === c ? Object.assign(v(x), { box: c, replies: (replied[x.thread] || []).filter(y => sameName_(y.toName, x.fromName)), ccOpts: replyCc_(all, x) }) : Object.assign(v(x), { box: c, cced: true, replies: [] })))),
     myRoles: myRoles.map(c => ({ code: c, person: map[c].person, title: map[c].title, client: map[c].client, addr: map[c].addr, agency: agency_(all, map[c]) })),
     clientRoles: clientRoles_(all, me, team)
   };
@@ -1532,6 +1539,7 @@ function mailSend_(b) {
   /* 보내는 사람: 비면 나(위탁사 학습자), 역할번호면 내가 카드를 가진 고객사 인물 */
   const from = m.fromRole ? all.find(r => r.code === String(m.fromRole)) : null, toName = String(m.toName || '').trim();
   if (m.fromRole && !(from && sameName_(from.holder, me))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 그 인물로 보낼 수 있습니다.' };
+  if (from && (m.toRole || toName === from.client)) return mailSendInner_(m, w, all, from, toName);
   if (from || toName) return mailSendAgency_(m, w, all, from, toName, team);
   if (!cr.list.some(r => r.code === m.toRole)) return { ok: false, error: '받는 사람을 우리 고객사 인물 중에서 골라 주세요.' };
   if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
@@ -1545,6 +1553,19 @@ function mailSend_(b) {
     '', '', '', String(m.files || '').slice(0, 2000), team, w.test ? 'Y' : '', cc.join(', ')]);
   const to = all.find(r => r.code === m.toRole);
   if (!w.test) MAIL_ALERT = ':envelope_with_arrow: ' + (to.holdTeam ? to.holdTeam + ' · ' : '') + to.person + ' ' + to.title + '(' + to.client + ') 앞으로 새 메일이 왔어요. 보낸 팀: ' + team + ' → ' + SITE + '/mail/';
+  return { ok: true, id: id };
+}
+/** 고객사 안에서 보내기: 인물(from) → 같은 고객사 전체 또는 한 인물. 참조도 같은 고객사 인물만이라 위탁 팀에는 가지 않습니다 */
+function mailSendInner_(m, w, all, from, toName) {
+  const peers = agency_(all, from).roles.map(r => r.code), to = String(m.toRole || '');
+  if (to && peers.indexOf(to) < 0) return { ok: false, error: '받는 사람을 같은 고객사 인물 중에서 골라 주세요.' };
+  if (!String(m.subject || '').trim()) return { ok: false, error: '제목을 넣어 주세요.' };
+  if (String(m.body || '').trim().length < 10) return { ok: false, error: '본문을 10글자 넘게 써 주세요.' };
+  const cc = to ? (Array.isArray(m.cc) ? m.cc : []).map(String).filter((c, i, arr) => c !== to && peers.indexOf(c) >= 0 && arr.indexOf(c) === i) : [];
+  rolesHead_();
+  const id = newId_('X');
+  sheet_(SH.MAILX).appendRow([id, String(m.thread || '') || id, new Date(), '보냄', w.name, from.code, to ? '' : from.client, to, String(m.subject).trim().slice(0, 200), String(m.body).slice(0, 20000),
+    '', '', '', String(m.files || '').slice(0, 2000), from.team, w.test ? 'Y' : '', cc.join(', ')]);
   return { ok: true, id: id };
 }
 /** 위탁사 앞으로 보내기: 고객사 인물(from) → 그 위탁 팀 전체·담당자, 또는 학습자 → 우리 팀 전체·팀원 */
@@ -1568,7 +1589,7 @@ function mailReply_(b) {
   if (!a) return { ok: false, relogin: true, error: '다시 로그인해 주세요.' };
   const s = a.kind !== 'learner' ? staffOf_(b) : null, w = mailMe_(a);
   const rows = mailxRows_().filter(x => s || w.test || !x.test), orig = rows.find(x => x.id === String(b.id || '') && x.kind === '보냄');
-  if (!orig || !orig.toRole) return { ok: false, error: '없는 메일입니다.' };
+  if (!orig || !orig.toRole || orig.fromRole) return { ok: false, error: '없는 메일입니다.' };
   const all = roles_(), role = all.find(r => r.code === orig.toRole);
   if (!s && !(role && sameName_(role.holder, w.name))) return { ok: false, error: '이 인물의 역할 카드를 가진 사람만 답장할 수 있습니다.' };
   const r = b.reply || {};
